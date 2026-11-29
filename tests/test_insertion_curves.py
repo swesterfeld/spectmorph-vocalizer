@@ -87,7 +87,7 @@ class InsertionCurveTests(unittest.TestCase):
         debug = work / 'debug.json'
         result = subprocess.run([sys.executable, '-B', str(ROOT / 'phomorphdi.py'), str(pho),
                                  '-s', '1', '--debug', str(debug)], cwd=work,
-                                env={**os.environ, 'VOICE': 'test', 'DYNAMIC': ''},
+                                env={**os.environ, 'VOICE': 'test'},
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr[-3000:])
         return result.stdout, json.loads(debug.read_text())

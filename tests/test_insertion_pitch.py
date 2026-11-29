@@ -11,7 +11,6 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,8 +34,8 @@ class InsertionPitchTests(unittest.TestCase):
             note=note, lines=[(start, label), (start + 2, '!')],
             properties={'VOICE_DYNAMIC': dynamic} if dynamic else {})
 
-    def lookup(self, first='a', second='a', note=54, dynamic=''):
-        with patch.dict(os.environ, {'DYNAMIC': dynamic}), redirect_stderr(io.StringIO()):
+    def lookup(self, first='a', second='a', note=54):
+        with redirect_stderr(io.StringIO()):
             return self.env['lookup_diphone_entry_vv'](first, second, self.entry, note)
 
     def insertion(self, note, phone='a'):
@@ -81,13 +80,14 @@ class InsertionPitchTests(unittest.TestCase):
             self.assertIn(item.sources[1].segment, ['upper1', 'upper2'])
             self.assertEqual(item.source_morphing, 0.5)
 
-    def test_dynamic_filter_is_applied_before_bracketing(self):
+    def test_pitch_bracketing_stays_within_dynamic_layer(self):
         self.segment('low', 48, label='a_a-mf')
         self.segment('high', 60)
         self.segment('piano_label', 54, label='a_a-p')
-        self.segment('piano_property', 54, dynamic='p')
+        self.segment('piano_second_take', 54, label='a_a-p')
         self.assertEqual([s.segment for s in self.insertion(54).sources], ['low', 'high'])
-        self.assertEqual([m[0] for m in self.lookup(dynamic='p')], ['piano_label', 'piano_property'])
+        self.assertEqual([m[0] for m in self.lookup()],
+                         ['low', 'high', 'piano_label', 'piano_second_take'])
 
     def test_syllabic_insertion_normalizes_each_source(self):
         self.segment('low', 48, 2, label='m_m')
@@ -128,7 +128,7 @@ class InsertionPitchTests(unittest.TestCase):
                                        f'_ 100 0\n{phone} 600 {frequency:.6f} 1\n_ 100 2\n')
                         result = subprocess.run([sys.executable, '-B', str(ROOT / 'phomorphdi.py'),
                                                  str(pho), '-s', '1'], cwd=work,
-                                                env={**os.environ, 'VOICE': 'test', 'DYNAMIC': ''},
+                                                env={**os.environ, 'VOICE': 'test'},
                                                 capture_output=True, text=True)
                         self.assertEqual(result.returncode, 0, result.stderr[-3000:])
                         commands = [line.split() for line in result.stdout.splitlines()]

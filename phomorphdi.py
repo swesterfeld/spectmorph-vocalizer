@@ -353,11 +353,10 @@ def dynamic_level (name):
   return {"pppp": 15, "ppp": 20, "pp": 30, "p": 45, "mp": 60,
           "mf": 80, "f": 100, "ff": 120, "fff": 140, "ffff": 150}.get (name)
 
-def insertion_dynamic (label, properties):
-  # Explicit labels take precedence over legacy segment-wide metadata.
+def insertion_dynamic (label):
   if "-" in label:
     return label.rsplit ("-", 1)[1]
-  return properties.get ("VOICE_DYNAMIC", "mf")
+  return "mf"
 
 def lookup_diphone_entry_vv (P1, P2, pho_entry, note):
   P1 = strip_syllabic_postfix (P1)
@@ -370,13 +369,11 @@ def lookup_diphone_entry_vv (P1, P2, pho_entry, note):
       x = lines[j:j+3]
       base = P1 + '_' + P2
       label = x[0][1]
-      properties = lines_dict[segment].properties
       if P1 == P2 and (label == base or label.startswith (base + "-")):
-        dynamic = insertion_dynamic (label, properties)
-        want_dynamic = os.getenv ("DYNAMIC")
-        if dynamic_level (dynamic) is not None and (not want_dynamic or want_dynamic == dynamic):
+        dynamic = insertion_dynamic (label)
+        if dynamic_level (dynamic) is not None:
           possible_matches.append ([segment] + x)
-      elif P1 != P2 and label in (base, base + '-mf') and not properties.get ("VOICE_DYNAMIC"):
+      elif P1 != P2 and label in (base, base + '-mf'):
         possible_matches.append ([segment] + x)
   # Sustained insertions need both surrounding pitches. Closing diphthong
   # recordings keep their existing nearest-note selection.
@@ -416,7 +413,7 @@ def make_insertion (phone, matches, duration_ms):
   by_dynamic_pitch = {}
   for match in matches:
     segment = lines_dict[match[0]]
-    level = dynamic_level (insertion_dynamic (match[1][1], segment.properties))
+    level = dynamic_level (insertion_dynamic (match[1][1]))
     by_dynamic_pitch.setdefault ((level, segment.note), []).append (match)
   item = Item()
   item.sources = []

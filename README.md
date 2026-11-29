@@ -135,9 +135,9 @@ nodes, so changing pitch brackets during an item transition preserves immutable
 graph edges. Both sides of a transition use the current score pitch.
 
 Dynamic levels come from insertion-label suffixes such as `a_a-pp`, `a_a-mf`
-and `a_a-f`. An explicit suffix takes precedence over `VOICE_DYNAMIC` in
-legacy segment metadata; labels without either are treated as `mf`.
-The optional `DYNAMIC` override restricts candidates to that named level.
+and `a_a-f`. Labels without a dynamic suffix are treated as `mf`.
+Segment metadata does not affect dynamic selection.
+The requested dynamic comes from the MusicXML score via the .pho dynamic curve.
 
 At each processing block, the insertion brackets the score's current dynamic
 using only its available layers. It interpolates pitch independently within

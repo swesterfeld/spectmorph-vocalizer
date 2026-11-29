@@ -94,7 +94,7 @@ class InsertionDynamicTests(unittest.TestCase):
         single = self.make_item({'mf': [48, 60]})
         self.assertEqual(self.emit(single, 54, 0), self.emit(single, 54, 150))
 
-    def test_label_precedence_legacy_fallback_and_unknown_suffix(self):
+    def test_labels_ignore_metadata_and_reject_unknown_suffix(self):
         segment = SimpleNamespace(note=54, number=0, properties={'VOICE_DYNAMIC': 'p'},
                                   lines=[(0, 'a_a-pp'), (1, '!'), (2, 'a_a-mf'), (3, '!'),
                                          (4, 'a_a'), (5, '!'), (6, 'a_a-bogus'), (7, '!')])
@@ -102,11 +102,11 @@ class InsertionDynamicTests(unittest.TestCase):
         with patch.dict(os.environ, {'DYNAMIC': ''}):
             matches = self.env['lookup_diphone_entry_vv']('a', 'a', None, 54)
         item = self.env['make_insertion']('a', matches, 1000)
-        self.assertEqual(sorted(item.source_layers), [30, 45, 80])
+        self.assertEqual(sorted(item.source_layers), [30, 80])
         with patch.dict(os.environ, {'DYNAMIC': 'pp'}):
             matches = self.env['lookup_diphone_entry_vv']('a', 'a', None, 54)
-        self.assertEqual([m[1][1] for m in matches], ['a_a-pp'])
-        self.assertEqual(self.env['insertion_dynamic']('a_a', {}), 'mf')
+        self.assertEqual([m[1][1] for m in matches], ['a_a-pp', 'a_a-mf', 'a_a'])
+        self.assertEqual(self.env['insertion_dynamic']('a_a'), 'mf')
 
     def test_crescendo_diminuendo_and_glissando_keep_graph_edges_immutable(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -136,7 +136,7 @@ class InsertionDynamicTests(unittest.TestCase):
             pho=work/'test.pho'; pho.write_text('\n'.join(score)+'\n')
             debug=work/'debug.json'
             result=subprocess.run([sys.executable,'-B',str(ROOT/'phomorphdi.py'),str(pho),'-s','1','--debug',str(debug)],
-                                  cwd=work, env={**os.environ,'VOICE':'test','DYNAMIC':''},capture_output=True,text=True)
+                                  cwd=work, env={**os.environ,'VOICE':'test'},capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr[-3000:])
             data=json.loads(debug.read_text())
         nodes, edges, models = {}, {}, []
