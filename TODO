@@ -17,6 +17,8 @@ High Priority H
  X support non released plosives for instance t_>n or p_>m
  - support syllabic consonants m_= synthesis via m_m, l=, v=,S=,...
  X 2d morph: vowels pitch and dynamic for insertions
+ - insertions could randomize loop start position
+ - replace ku+vowel & kU+vowel -> kv+vowel
  - deal with large silence between recordings
  - test tuning for input material
  - trill (r) handling (naive stretching or compression sounds unnatural)
