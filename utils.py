@@ -40,6 +40,10 @@ def get_closest_index_from_volumes (segment, time_stamp):
   index = round ((time_stamp - t0) / dt)
   return max (0, min (index, n - 1))
 
+def segment_end_time (segment):
+  # Last playable analysis frame, in the same time coordinates as the labels.
+  return volumes_dict[segment][-1][0]
+
 def time_to_volume (segment, time_stamp):
   volumes = volumes_dict[segment]
   index = get_closest_index_from_volumes (segment, time_stamp)

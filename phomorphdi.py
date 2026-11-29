@@ -13,7 +13,7 @@ import argparse
 import json
 from math import cos, log2, pi
 from dataclasses import dataclass
-from utils import time_to_volume, time_to_pos, list_voice_segments, voice_segment_properties
+from utils import time_to_volume, time_to_pos, list_voice_segments, voice_segment_properties, segment_end_time
 
 # Set up parser
 parser = argparse.ArgumentParser (description = "phomorphdi")
@@ -76,6 +76,11 @@ def load_labels (segment):
     else:
       lines.append ((F[0], F[1]))
     i += 1
+  if lines and lines[-1][1] == "_":
+    # A final rest has no following annotation to supply its end. Close it at
+    # the last analysis frame so lookup can include the final phone/rest pair.
+    # Labels can extend slightly past that frame; never create a reversed span.
+    lines.append ((max (lines[-1][0], segment_end_time (segment)), "!"))
   return properties, lines
 
 lines_dict = dict()
