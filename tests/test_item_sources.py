@@ -11,7 +11,7 @@ import unittest
 class ItemSourceTests(unittest.TestCase):
     def setUp(self):
         path = Path(__file__).resolve().parents[1] / 'phomorphdi.py'
-        names = {'ItemSource', 'Item', 'is_insertion', 'source_to_pos', 'item_to_pos',
+        names = {'dynamic_level', 'insertion_dynamic', 'bracket_indices', 'sources_to_node', 'ItemSource', 'Item', 'is_insertion', 'source_to_pos', 'item_to_pos',
                  'transition_to_output'}
         definitions = [node for node in ast.parse(path.read_text()).body
                        if isinstance(node, (ast.ClassDef, ast.FunctionDef)) and node.name in names]

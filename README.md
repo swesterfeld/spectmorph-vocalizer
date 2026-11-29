@@ -115,9 +115,9 @@ Cached spectral blocks are discarded between callbacks. Invalid references,
 rewiring and weights outside 0..1 are rejected with a script error.
 
 `phomorphdi.py` gives each sustained insertion one `ItemSource` per eligible
-recorded pitch, each with its own segment, loop bounds and normalization.
-It chooses one take per pitch when creating the item, using the existing seed
-option. The same take and source node are reused throughout the item, including
+recorded pitch and dynamic level, each with its own segment, loop bounds and
+normalization. It chooses one take per pitch/level when creating the item,
+using the existing seed option. The same take and source node are reused throughout the item, including
 when a descending pitch returns to a previously used recording.
 
 At each processing block, sustained vowel and syllabic-consonant insertions,
@@ -134,10 +134,27 @@ formant-correction state. Transition nodes are named for their actual input
 nodes, so changing pitch brackets during an item transition preserves immutable
 graph edges. Both sides of a transition use the current score pitch.
 
-Dynamic filtering is unchanged: ordinary insertion labels and `-mf` labels
-are accepted, with the existing `DYNAMIC` override for tagged recordings.
+Dynamic levels come from insertion-label suffixes such as `a_a-pp`, `a_a-mf`
+and `a_a-f`. An explicit suffix takes precedence over `VOICE_DYNAMIC` in
+legacy segment metadata; labels without either are treated as `mf`.
+The optional `DYNAMIC` override restricts candidates to that named level.
+
+At each processing block, the insertion brackets the score's current dynamic
+using only its available layers. It interpolates pitch independently within
+each layer, then morphs between the resulting pitch nodes. The dynamic weight
+is linear on the same scale as score dynamics: `pppp=15`, `ppp=20`, `pp=30`,
+`p=45`, `mp=60`, `mf=80`, `f=100`, `ff=120`, `fff=140`, `ffff=150`.
+For example, if only `pp`, `mf` and `f` exist, `p` uses 70% `pp` and 30% `mf`.
+Exact levels use one layer; values outside the available range clamp to its
+endpoints. A voice with one layer retains pitch interpolation at that layer.
+
+Crescendos and diminuendos follow the existing score dynamic curve, including
+while pitch changes or items overlap. Dynamic layers may have different pitch
+grids and ranges; each layer brackets/clamps pitch using its own recordings.
+Normalization and the existing amplitude/accent envelopes still apply, so
+dynamic morphing adds timbre variation without replacing volume control.
 Closing diphthong recordings still use nearest-pitch selection and choose
-the longest matching take. Dynamic morphing remains a follow-up change.
+the longest matching take; their dynamic selection is unchanged.
 
 Old slot-based scripts must be regenerated. Build and test with:
 

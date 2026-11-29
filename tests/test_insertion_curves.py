@@ -20,11 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 class InsertionCurveTests(unittest.TestCase):
     def test_pair_crossings_share_sources_and_keep_loop_positions(self):
         path = ROOT / 'phomorphdi.py'
-        names = {'Item', 'ItemSource', 'make_insertion', 'insertion_sources',
+        names = {'dynamic_level', 'insertion_dynamic', 'bracket_indices', 'sources_to_node', 'Item', 'ItemSource', 'make_insertion', 'insertion_sources',
                  'is_insertion', 'source_to_pos', 'item_to_pos', 'transition_to_output'}
         definitions = [n for n in ast.parse(path.read_text()).body
                        if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name in names]
-        segments = {name: SimpleNamespace(note=note, number=i)
+        segments = {name: SimpleNamespace(note=note, number=i, properties={})
                     for i, (name, note) in enumerate([('low', 48), ('middle', 54), ('high', 60)])}
         env = dict(dataclass=dataclass, random=random.Random(2), lines_dict=segments,
                    volume_factor=lambda *args: 0.5, is_diphthong=lambda _: False,

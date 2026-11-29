@@ -348,6 +348,17 @@ def diphone_bounds (P1, P2, m):
 def strip_syllabic_postfix (P):
   return P.rstrip ("=")
 
+def dynamic_level (name):
+  # Same MIDI-like scale as the score dynamics in src/mxmlparse.cc.
+  return {"pppp": 15, "ppp": 20, "pp": 30, "p": 45, "mp": 60,
+          "mf": 80, "f": 100, "ff": 120, "fff": 140, "ffff": 150}.get (name)
+
+def insertion_dynamic (label, properties):
+  # Explicit labels take precedence over legacy segment-wide metadata.
+  if "-" in label:
+    return label.rsplit ("-", 1)[1]
+  return properties.get ("VOICE_DYNAMIC", "mf")
+
 def lookup_diphone_entry_vv (P1, P2, pho_entry, note):
   P1 = strip_syllabic_postfix (P1)
   P2 = strip_syllabic_postfix (P2)
@@ -357,15 +368,16 @@ def lookup_diphone_entry_vv (P1, P2, pho_entry, note):
     lines = lines_dict[segment].lines
     for j in range (len (lines) - 1):
       x = lines[j:j+3]
-      if x[0][1] in (P1 + '_' + P2, P1 + '_' + P2 + '-mf'):
-        voice_dynamic = lines_dict[segment].properties.get ("VOICE_DYNAMIC")
+      base = P1 + '_' + P2
+      label = x[0][1]
+      properties = lines_dict[segment].properties
+      if P1 == P2 and (label == base or label.startswith (base + "-")):
+        dynamic = insertion_dynamic (label, properties)
         want_dynamic = os.getenv ("DYNAMIC")
-        if P1 == P2 and want_dynamic:
-          if want_dynamic == voice_dynamic:
-            print ("selected dynamic %s for %s_%s" % (want_dynamic, P1, P2), file=sys.stderr)
-            possible_matches.append ([segment] + x)
-        elif not voice_dynamic:
+        if dynamic_level (dynamic) is not None and (not want_dynamic or want_dynamic == dynamic):
           possible_matches.append ([segment] + x)
+      elif P1 != P2 and label in (base, base + '-mf') and not properties.get ("VOICE_DYNAMIC"):
+        possible_matches.append ([segment] + x)
   # Sustained insertions need both surrounding pitches. Closing diphthong
   # recordings keep their existing nearest-note selection.
   if P1 != P2 and possible_matches:
@@ -398,40 +410,48 @@ class Item:
     # Fraction of the second source, independent of adjacent-item morphing.
     self.source_morphing = 0.0
     self.source_pitches = []
+    self.source_layers = {}
 
 def make_insertion (phone, matches, duration_ms):
-  by_note = {}
+  by_dynamic_pitch = {}
   for match in matches:
-    by_note.setdefault (lines_dict[match[0]].note, []).append (match)
-  pitches = sorted (by_note)
+    segment = lines_dict[match[0]]
+    level = dynamic_level (insertion_dynamic (match[1][1], segment.properties))
+    by_dynamic_pitch.setdefault ((level, segment.note), []).append (match)
   item = Item()
   item.sources = []
-  item.source_pitches = pitches
-  for pitch in pitches:
-    match = random.choice (by_note[pitch])
+  for (level, pitch), takes in sorted (by_dynamic_pitch.items()):
+    match = random.choice (takes)
     segment, start, end = match[0], match[1][0], match[2][0]
     if phone.endswith ("="):
       normalization = volume_factor_syllabic (segment, start)
     else:
       normalization = volume_factor (segment, start, phone)
+    item.source_layers.setdefault (level, []).append (len (item.sources))
+    item.source_pitches.append (pitch)
     item.sources.append (ItemSource (segment, start, end, normalization))
   item.type = "M"
   item.ms = duration_ms
   item.lyric = phone
   return item
 
-def insertion_sources (item, note):
-  pitches = item.source_pitches
-  nearest = min (range (len (pitches)), key=lambda index: abs (pitches[index] - note))
+def bracket_indices (values, target):
+  nearest = min (range (len (values)), key=lambda index: abs (values[index] - target))
   # .pho frequencies are rounded; avoid a spurious pair at a recorded pitch.
-  if abs (pitches[nearest] - note) < 1e-6:
-    note = pitches[nearest]
-  lower = max ((i for i, pitch in enumerate (pitches) if pitch <= note), default=0)
-  upper = min ((i for i, pitch in enumerate (pitches) if pitch >= note), default=len (pitches) - 1)
+  if abs (values[nearest] - target) < 1e-6:
+    target = values[nearest]
+  lower = max ((i for i, value in enumerate (values) if value <= target), default=0)
+  upper = min ((i for i, value in enumerate (values) if value >= target), default=len (values) - 1)
   if lower == upper:
     return [lower], 0.0
-  weight = (note - pitches[lower]) / (pitches[upper] - pitches[lower])
-  return [lower, upper], weight
+  return [lower, upper], (target - values[lower]) / (values[upper] - values[lower])
+
+def insertion_sources (item, note, level=None):
+  if level is None:
+    level = min (item.source_layers, key=lambda value: abs (value - 80))
+  candidates = item.source_layers[level]
+  indices, weight = bracket_indices ([item.source_pitches[i] for i in candidates], note)
+  return [candidates[i] for i in indices], weight
 
 @dataclass
 class FrequencySpan:
@@ -1101,15 +1121,7 @@ def source_to_pos (node_name, source, item, pos_ms, volume_factor):
     ct = source.pos1 * (1 - frac) + source.pos2 * frac
   print ("seek", node_name, lines_dict[source.segment].number, time_to_pos (source.segment, ct), source.volume_factor * volume_factor)
 
-def item_to_pos (item, pos_ms, volume_factor, note=None):
-  if item.source_pitches:
-    if note is None:
-      raise ValueError ("pitched insertions require the current note")
-    indices, weight = insertion_sources (item, note)
-  else:
-    if len (item.sources) not in (1, 2):
-      raise ValueError ("synthesis items require one or two sources")
-    indices, weight = list (range (len (item.sources))), item.source_morphing
+def sources_to_node (item, pos_ms, volume_factor, indices, weight):
   if not 0 <= weight <= 1:
     raise ValueError ("source morphing must be between 0 and 1")
   source_names = []
@@ -1119,14 +1131,34 @@ def item_to_pos (item, pos_ms, volume_factor, note=None):
     source_names.append (name)
   if len (source_names) == 1:
     return source_names[0]
-  # Each pair has immutable graph edges, sharing the same source at a crossing.
   name = "%s_pair_%d_%d" % (item.node_name, *indices)
   print ("morph", name, *source_names, weight)
   return name
 
-def transition_to_output (left, left_ms, right, right_ms, weight, volume_factor, note=None):
-  left_node = item_to_pos (left, left_ms, volume_factor, note)
-  right_node = item_to_pos (right, right_ms, volume_factor, note)
+def item_to_pos (item, pos_ms, volume_factor, note=None, dynamic=80):
+  if item.source_layers:
+    if note is None:
+      raise ValueError ("pitched insertions require the current note")
+    levels = sorted (item.source_layers)
+    selected, dynamic_weight = bracket_indices (levels, dynamic)
+    nodes = []
+    for index in selected:
+      indices, weight = insertion_sources (item, note, levels[index])
+      nodes.append (sources_to_node (item, pos_ms, volume_factor, indices, weight))
+    if len (nodes) == 1:
+      return nodes[0]
+    # Pitch grids can differ between layers. Name the dynamic blend for its
+    # actual pitch nodes so every graph edge stays immutable.
+    name = "%s_dynamic_%s__%s" % (item.node_name, *nodes)
+    print ("morph", name, *nodes, dynamic_weight)
+    return name
+  if len (item.sources) not in (1, 2):
+    raise ValueError ("synthesis items require one or two sources")
+  return sources_to_node (item, pos_ms, volume_factor, list (range (len (item.sources))), item.source_morphing)
+
+def transition_to_output (left, left_ms, right, right_ms, weight, volume_factor, note=None, dynamic=80):
+  left_node = item_to_pos (left, left_ms, volume_factor, note, dynamic)
+  right_node = item_to_pos (right, right_ms, volume_factor, note, dynamic)
   # Pair changes also need a distinct transition node, not rewired edges.
   name = "transition_%s__%s" % (left_node, right_node)
   print ("morph", name, left_node, right_node, weight)
@@ -1182,16 +1214,16 @@ while True:
   if last_item and pos_ms < fade_in:
     # morph from last item into this item
     morphing = 0.5 + pos_ms / fade_in / 2
-    transition_to_output (last_item, last_item.ms + pos_ms, item, pos_ms, morphing, volume_factor, note)
+    transition_to_output (last_item, last_item.ms + pos_ms, item, pos_ms, morphing, volume_factor, note, volume_midi)
     done = True
   if next_item and item.ms - pos_ms < fade_out:
     # morph from this item into next item
     morphing = 0.5 - (item.ms - pos_ms) / fade_out / 2
-    transition_to_output (item, pos_ms, next_item, pos_ms - item.ms, morphing, volume_factor, note)
+    transition_to_output (item, pos_ms, next_item, pos_ms - item.ms, morphing, volume_factor, note, volume_midi)
     done = True
 
   if not done:
-    node_name = item_to_pos (item, pos_ms, volume_factor, note)
+    node_name = item_to_pos (item, pos_ms, volume_factor, note, volume_midi)
     print ("output", node_name)
 
   frac = pos_ms / item.ms

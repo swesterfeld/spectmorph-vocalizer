@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class InsertionPitchTests(unittest.TestCase):
     def setUp(self):
         path = ROOT / 'phomorphdi.py'
-        names = {'ItemSource', 'Item', 'make_insertion', 'lookup_diphone_entry_vv',
+        names = {'dynamic_level', 'insertion_dynamic', 'bracket_indices', 'sources_to_node', 'ItemSource', 'Item', 'make_insertion', 'lookup_diphone_entry_vv',
                  'strip_syllabic_postfix', 'insertion_sources'}
         definitions = [n for n in ast.parse(path.read_text()).body
                        if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name in names]
@@ -87,7 +87,7 @@ class InsertionPitchTests(unittest.TestCase):
         self.segment('piano_label', 54, label='a_a-p')
         self.segment('piano_property', 54, dynamic='p')
         self.assertEqual([s.segment for s in self.insertion(54).sources], ['low', 'high'])
-        self.assertEqual([m[0] for m in self.lookup(dynamic='p')], ['piano_property'])
+        self.assertEqual([m[0] for m in self.lookup(dynamic='p')], ['piano_label', 'piano_property'])
 
     def test_syllabic_insertion_normalizes_each_source(self):
         self.segment('low', 48, 2, label='m_m')
