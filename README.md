@@ -119,8 +119,20 @@ with its own segment, source bounds and normalization factor.
 `item.source_morphing` is the fraction of its second source. Source names stay
 the same through an item's interior and adjacent transitions. Python builds
 internal morphs and transition morphs using the same generic commands.
-Current selection still creates one source per item; pitch and dynamic
-interpolation are separate follow-up changes.
+Sustained vowel and syllabic-consonant insertions, including the sustained
+part of a diphthong, select the closest recorded pitches below and above the
+item's target note. The upper source's weight is `(note - lower) / (upper - lower)`
+in semitones. Each source retains its own loop bounds and normalization.
+Exact pitches use one recording (allowing for rounding in .pho frequencies),
+and pitches outside the available range use the nearest endpoint. Multiple
+takes at either pitch are chosen randomly using the existing seed option.
+
+Pitch selection and the blend weight are fixed when the item is created,
+using its initial target pitch; existing pitch curves still control synthesis.
+Dynamic filtering is unchanged: ordinary insertion labels and `-mf` labels
+are accepted, with the existing `DYNAMIC` override for tagged recordings.
+Closing diphthong recordings still use nearest-pitch selection and choose
+the longest matching take. Dynamic morphing remains a follow-up change.
 
 Old slot-based scripts must be regenerated. Build and test with:
 

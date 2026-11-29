@@ -366,16 +366,12 @@ def lookup_diphone_entry_vv (P1, P2, pho_entry, note):
             possible_matches.append ([segment] + x)
         elif not voice_dynamic:
           possible_matches.append ([segment] + x)
-  # find best note distance
-  distance = 128
-  for p in possible_matches:
-    distance = min (abs (note - lines_dict[p[0]].note), distance)
-  # use only best distance matches
-  filtered_matches = []
-  for p in possible_matches:
-    if abs (note - lines_dict[p[0]].note) <= distance:
-      filtered_matches.append (p)
-  possible_matches = filtered_matches
+  # Sustained insertions need both surrounding pitches. Closing diphthong
+  # recordings keep their existing nearest-note selection.
+  if P1 != P2 and possible_matches:
+    distance = min (abs (note - lines_dict[p[0]].note) for p in possible_matches)
+    possible_matches = [p for p in possible_matches
+                        if abs (note - lines_dict[p[0]].note) == distance]
   if len (possible_matches) == 0:
     # print ("missing diphone %s" % (P1 + P2))
     errors += [ "%s: missing diphone %s, bar %d, beat %d" % (args.pho, P1 + "_" + P2, pho_entry.bar, pho_entry.beat) ]
@@ -401,6 +397,35 @@ class Item:
     self.sources = [ItemSource()]
     # Fraction of the second source, independent of adjacent-item morphing.
     self.source_morphing = 0.0
+
+def make_insertion (phone, matches, note, duration_ms):
+  by_note = {}
+  for match in matches:
+    by_note.setdefault (lines_dict[match[0]].note, []).append (match)
+  pitches = sorted (by_note)
+  nearest = min (pitches, key=lambda pitch: abs (pitch - note))
+  # .pho frequencies are rounded; avoid a spurious pair at a recorded pitch.
+  if abs (nearest - note) < 1e-6:
+    note = nearest
+  lower = max ((pitch for pitch in pitches if pitch <= note), default=pitches[0])
+  upper = min ((pitch for pitch in pitches if pitch >= note), default=pitches[-1])
+
+  item = Item()
+  item.sources = []
+  for pitch in ([lower] if lower == upper else [lower, upper]):
+    match = random.choice (by_note[pitch])
+    segment, start, end = match[0], match[1][0], match[2][0]
+    if phone.endswith ("="):
+      normalization = volume_factor_syllabic (segment, start)
+    else:
+      normalization = volume_factor (segment, start, phone)
+    item.sources.append (ItemSource (segment, start, end, normalization))
+  if lower != upper:
+    item.source_morphing = (note - lower) / (upper - lower)
+  item.type = "M"
+  item.ms = duration_ms
+  item.lyric = phone
+  return item
 
 @dataclass
 class FrequencySpan:
@@ -606,23 +631,7 @@ for i in range (len (pho)):
     print ("M", pho[i][0], round (freq_to_note (pho_entry.freq), 3), file=sys.stderr)
     possible_matchesv = lookup_diphone_entry_vv (P1, P1, pho[i][-1], note)
     if possible_matchesv:
-      mv = random.choice (possible_matchesv)
-      mseg = mv[0]
-      mv = mv[1:]
-      pos1 = mv[0][0] # FIXME should be before a_a marker
-      pos2 = mv[1][0]
-      item = Item()
-      if P1.endswith ("="):
-        item.sources[0].volume_factor = volume_factor_syllabic (mseg, mv[0][0])
-      else:
-        item.sources[0].volume_factor = volume_factor (mseg, mv[0][0], P1)
-      item.sources[0].segment = mseg
-      item.sources[0].pos1 = pos1
-      item.sources[0].pos2 = pos2
-      item.type = "M"
-      item.ms = pho[i][-1].v_time
-      item.lyric = pho[i][0]
-      items.append (item)
+      items.append (make_insertion (P1, possible_matchesv, note, pho_entry.v_time))
   elif is_diphthong (pho[i][0]):
     pho_entry = pho[i][-1]
     Vs = diphthong_split (pho[i][0])
@@ -636,18 +645,7 @@ for i in range (len (pho)):
       time2 = min (pho[i][-1].v_time * pho[i][-1].last_diph_frac_time, 200)
       time1 = pho[i][-1].v_time - time2
 
-      mv = random.choice (possible_matches_v)
-      mseg = mv[0]
-      mv = mv[1:]
-      item = Item()
-      item.sources[0].segment = mseg
-      item.sources[0].pos1 = mv[0][0] # FIXME should be before a_a marker
-      item.sources[0].pos2 = mv[1][0]
-      item.sources[0].volume_factor = volume_factor (mseg, mv[0][0], Vs[0]) # FIXME: could ramp for different volumes for Vs
-      item.type = "M"
-      item.ms = time1
-      item.lyric = Vs[0]
-      items.append (item)
+      items.append (make_insertion (Vs[0], possible_matches_v, note, time1))
 
       # take the longest diphthong recording available to maximize quality
       md = max (possible_matches_d, key = lambda x: x[2][0] - x[1][0])
