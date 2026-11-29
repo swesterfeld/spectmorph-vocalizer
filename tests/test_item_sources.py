@@ -42,9 +42,9 @@ class ItemSourceTests(unittest.TestCase):
 
     def test_pair_has_independent_loops_and_normalization(self):
         self.assertEqual(self.emit(self.item(True), 1500),
-                         ('vowel', [['seek', 'vowel_source_0', '0', '1.5', '0.4'],
+                         ('vowel_pair_0_1', [['seek', 'vowel_source_0', '0', '1.5', '0.4'],
                                     ['seek', 'vowel_source_1', '1', '5.5', '0.2'],
-                                    ['morph', 'vowel', 'vowel_source_0', 'vowel_source_1', '0.3']]))
+                                    ['morph', 'vowel_pair_0_1', 'vowel_source_0', 'vowel_source_1', '0.3']]))
 
     def test_pair_transition_to_diphone_builds_nested_graph(self):
         pair = self.item(True)
@@ -56,8 +56,8 @@ class ItemSourceTests(unittest.TestCase):
         commands = [line.split() for line in output.getvalue().splitlines()]
         self.assertEqual(commands[-3:],
                          [['seek', 'diphone_source_0', '0', '1.25', '0.4'],
-                          ['morph', 'transition_vowel_diphone', 'vowel', 'diphone_source_0', '0.75'],
-                          ['output', 'transition_vowel_diphone']])
+                          ['morph', 'transition_vowel_pair_0_1__diphone_source_0', 'vowel_pair_0_1', 'diphone_source_0', '0.75'],
+                          ['output', 'transition_vowel_pair_0_1__diphone_source_0']])
         # Source identity survives moving from the sustained interior to a boundary.
         self.assertEqual(commands[0][1], self.emit(pair, 1000)[1][0][1])
         self.assertEqual(self.emit(diphone, 25)[0], 'diphone_source_0')

@@ -114,21 +114,26 @@ only the selected output's dependencies, once per node in dependency order.
 Cached spectral blocks are discarded between callbacks. Invalid references,
 rewiring and weights outside 0..1 are rejected with a script error.
 
-`phomorphdi.py` represents an item with one or two `ItemSource` records, each
-with its own segment, source bounds and normalization factor.
-`item.source_morphing` is the fraction of its second source. Source names stay
-the same through an item's interior and adjacent transitions. Python builds
-internal morphs and transition morphs using the same generic commands.
-Sustained vowel and syllabic-consonant insertions, including the sustained
-part of a diphthong, select the closest recorded pitches below and above the
-item's target note. The upper source's weight is `(note - lower) / (upper - lower)`
-in semitones. Each source retains its own loop bounds and normalization.
-Exact pitches use one recording (allowing for rounding in .pho frequencies),
-and pitches outside the available range use the nearest endpoint. Multiple
-takes at either pitch are chosen randomly using the existing seed option.
+`phomorphdi.py` gives each sustained insertion one `ItemSource` per eligible
+recorded pitch, each with its own segment, loop bounds and normalization.
+It chooses one take per pitch when creating the item, using the existing seed
+option. The same take and source node are reused throughout the item, including
+when a descending pitch returns to a previously used recording.
 
-Pitch selection and the blend weight are fixed when the item is created,
-using its initial target pitch; existing pitch curves still control synthesis.
+At each processing block, sustained vowel and syllabic-consonant insertions,
+including the sustained part of a diphthong, select the closest recorded pitches
+below and above the current score pitch. The upper source's weight is
+`(note - lower) / (upper - lower)` in semitones. This follows the existing
+melisma and glissando pitch curves, including their timing and tempo changes.
+Exact pitches use one recording (allowing for rounding in .pho frequencies),
+and pitches outside the available range use the nearest endpoint.
+
+Each adjacent pitch pair has its own morph node. Both pairs meeting at a
+recorded pitch share that pitch's source, preserving its loop position and
+formant-correction state. Transition nodes are named for their actual input
+nodes, so changing pitch brackets during an item transition preserves immutable
+graph edges. Both sides of a transition use the current score pitch.
+
 Dynamic filtering is unchanged: ordinary insertion labels and `-mf` labels
 are accepted, with the existing `DYNAMIC` override for tagged recordings.
 Closing diphthong recordings still use nearest-pitch selection and choose

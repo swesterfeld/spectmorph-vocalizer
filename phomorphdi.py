@@ -397,22 +397,17 @@ class Item:
     self.sources = [ItemSource()]
     # Fraction of the second source, independent of adjacent-item morphing.
     self.source_morphing = 0.0
+    self.source_pitches = []
 
-def make_insertion (phone, matches, note, duration_ms):
+def make_insertion (phone, matches, duration_ms):
   by_note = {}
   for match in matches:
     by_note.setdefault (lines_dict[match[0]].note, []).append (match)
   pitches = sorted (by_note)
-  nearest = min (pitches, key=lambda pitch: abs (pitch - note))
-  # .pho frequencies are rounded; avoid a spurious pair at a recorded pitch.
-  if abs (nearest - note) < 1e-6:
-    note = nearest
-  lower = max ((pitch for pitch in pitches if pitch <= note), default=pitches[0])
-  upper = min ((pitch for pitch in pitches if pitch >= note), default=pitches[-1])
-
   item = Item()
   item.sources = []
-  for pitch in ([lower] if lower == upper else [lower, upper]):
+  item.source_pitches = pitches
+  for pitch in pitches:
     match = random.choice (by_note[pitch])
     segment, start, end = match[0], match[1][0], match[2][0]
     if phone.endswith ("="):
@@ -420,12 +415,23 @@ def make_insertion (phone, matches, note, duration_ms):
     else:
       normalization = volume_factor (segment, start, phone)
     item.sources.append (ItemSource (segment, start, end, normalization))
-  if lower != upper:
-    item.source_morphing = (note - lower) / (upper - lower)
   item.type = "M"
   item.ms = duration_ms
   item.lyric = phone
   return item
+
+def insertion_sources (item, note):
+  pitches = item.source_pitches
+  nearest = min (range (len (pitches)), key=lambda index: abs (pitches[index] - note))
+  # .pho frequencies are rounded; avoid a spurious pair at a recorded pitch.
+  if abs (pitches[nearest] - note) < 1e-6:
+    note = pitches[nearest]
+  lower = max ((i for i, pitch in enumerate (pitches) if pitch <= note), default=0)
+  upper = min ((i for i, pitch in enumerate (pitches) if pitch >= note), default=len (pitches) - 1)
+  if lower == upper:
+    return [lower], 0.0
+  weight = (note - pitches[lower]) / (pitches[upper] - pitches[lower])
+  return [lower, upper], weight
 
 @dataclass
 class FrequencySpan:
@@ -631,7 +637,7 @@ for i in range (len (pho)):
     print ("M", pho[i][0], round (freq_to_note (pho_entry.freq), 3), file=sys.stderr)
     possible_matchesv = lookup_diphone_entry_vv (P1, P1, pho[i][-1], note)
     if possible_matchesv:
-      items.append (make_insertion (P1, possible_matchesv, note, pho_entry.v_time))
+      items.append (make_insertion (P1, possible_matchesv, pho_entry.v_time))
   elif is_diphthong (pho[i][0]):
     pho_entry = pho[i][-1]
     Vs = diphthong_split (pho[i][0])
@@ -645,7 +651,7 @@ for i in range (len (pho)):
       time2 = min (pho[i][-1].v_time * pho[i][-1].last_diph_frac_time, 200)
       time1 = pho[i][-1].v_time - time2
 
-      items.append (make_insertion (Vs[0], possible_matches_v, note, time1))
+      items.append (make_insertion (Vs[0], possible_matches_v, time1))
 
       # take the longest diphthong recording available to maximize quality
       md = max (possible_matches_d, key = lambda x: x[2][0] - x[1][0])
@@ -1095,25 +1101,34 @@ def source_to_pos (node_name, source, item, pos_ms, volume_factor):
     ct = source.pos1 * (1 - frac) + source.pos2 * frac
   print ("seek", node_name, lines_dict[source.segment].number, time_to_pos (source.segment, ct), source.volume_factor * volume_factor)
 
-def item_to_pos (item, pos_ms, volume_factor):
-  if len (item.sources) not in (1, 2):
-    raise ValueError ("synthesis items require one or two sources")
-  if not 0 <= item.source_morphing <= 1:
+def item_to_pos (item, pos_ms, volume_factor, note=None):
+  if item.source_pitches:
+    if note is None:
+      raise ValueError ("pitched insertions require the current note")
+    indices, weight = insertion_sources (item, note)
+  else:
+    if len (item.sources) not in (1, 2):
+      raise ValueError ("synthesis items require one or two sources")
+    indices, weight = list (range (len (item.sources))), item.source_morphing
+  if not 0 <= weight <= 1:
     raise ValueError ("source morphing must be between 0 and 1")
   source_names = []
-  for index, source in enumerate (item.sources):
+  for index in indices:
     name = "%s_source_%d" % (item.node_name, index)
-    source_to_pos (name, source, item, pos_ms, volume_factor)
+    source_to_pos (name, item.sources[index], item, pos_ms, volume_factor)
     source_names.append (name)
   if len (source_names) == 1:
     return source_names[0]
-  print ("morph", item.node_name, *source_names, item.source_morphing)
-  return item.node_name
+  # Each pair has immutable graph edges, sharing the same source at a crossing.
+  name = "%s_pair_%d_%d" % (item.node_name, *indices)
+  print ("morph", name, *source_names, weight)
+  return name
 
-def transition_to_output (left, left_ms, right, right_ms, weight, volume_factor):
-  left_node = item_to_pos (left, left_ms, volume_factor)
-  right_node = item_to_pos (right, right_ms, volume_factor)
-  name = "transition_%s_%s" % (left.node_name, right.node_name)
+def transition_to_output (left, left_ms, right, right_ms, weight, volume_factor, note=None):
+  left_node = item_to_pos (left, left_ms, volume_factor, note)
+  right_node = item_to_pos (right, right_ms, volume_factor, note)
+  # Pair changes also need a distinct transition node, not rewired edges.
+  name = "transition_%s__%s" % (left_node, right_node)
   print ("morph", name, left_node, right_node, weight)
   print ("output", name)
 
@@ -1138,6 +1153,7 @@ while True:
   print ("high-shelf-gain ", high_shelf_gain)
 
   freq = find_freq (ms)
+  note = freq_to_note (freq)
   next_ms = ms + 1 / time_stretch
   if use_direct_pitch (ms, next_ms):
     # Interpolate over this 1 ms block; the normal 80 ms smoother would lag
@@ -1166,16 +1182,16 @@ while True:
   if last_item and pos_ms < fade_in:
     # morph from last item into this item
     morphing = 0.5 + pos_ms / fade_in / 2
-    transition_to_output (last_item, last_item.ms + pos_ms, item, pos_ms, morphing, volume_factor)
+    transition_to_output (last_item, last_item.ms + pos_ms, item, pos_ms, morphing, volume_factor, note)
     done = True
   if next_item and item.ms - pos_ms < fade_out:
     # morph from this item into next item
     morphing = 0.5 - (item.ms - pos_ms) / fade_out / 2
-    transition_to_output (item, pos_ms, next_item, pos_ms - item.ms, morphing, volume_factor)
+    transition_to_output (item, pos_ms, next_item, pos_ms - item.ms, morphing, volume_factor, note)
     done = True
 
   if not done:
-    node_name = item_to_pos (item, pos_ms, volume_factor)
+    node_name = item_to_pos (item, pos_ms, volume_factor, note)
     print ("output", node_name)
 
   frac = pos_ms / item.ms

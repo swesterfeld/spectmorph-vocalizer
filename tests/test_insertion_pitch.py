@@ -20,7 +20,7 @@ class InsertionPitchTests(unittest.TestCase):
     def setUp(self):
         path = ROOT / 'phomorphdi.py'
         names = {'ItemSource', 'Item', 'make_insertion', 'lookup_diphone_entry_vv',
-                 'strip_syllabic_postfix'}
+                 'strip_syllabic_postfix', 'insertion_sources'}
         definitions = [n for n in ast.parse(path.read_text()).body
                        if isinstance(n, (ast.ClassDef, ast.FunctionDef)) and n.name in names]
         self.env = dict(dataclass=dataclass, random=random.Random(1), os=os, sys=sys,
@@ -41,7 +41,11 @@ class InsertionPitchTests(unittest.TestCase):
 
     def insertion(self, note, phone='a'):
         matches = self.lookup(phone, phone, note)
-        return self.env['make_insertion'](phone, matches, note, 750)
+        item = self.env['make_insertion'](phone, matches, 750)
+        # Inspect the active subset of the insertion's persistent pitch bank.
+        indices, weight = self.env['insertion_sources'](item, note)
+        return SimpleNamespace(sources=[item.sources[i] for i in indices],
+                               source_morphing=weight, ms=item.ms, lyric=item.lyric, type=item.type)
 
     def test_nearest_bracketing_pitches_and_semitone_weight(self):
         for name, pitch, start in [('far', 40, 1), ('low', 48, 2), ('high', 60, 4), ('far_high', 72, 8)]:
