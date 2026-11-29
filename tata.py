@@ -203,7 +203,6 @@ for i in range (1000 * 1000):
       sys.exit (0)
     ct = synlist[phase][0]
 
-  print ("seek", 0, 0, time_to_pos ("voice", ct), 1)
-  print ("seek", 1, 0, time_to_pos ("voice", ct), 1)
-  print ("morphing", 0)
+  print ("seek", "voice", 0, time_to_pos ("voice", ct), 1)
+  print ("output", "voice")
   print ("process 48")

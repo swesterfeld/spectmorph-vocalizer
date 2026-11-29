@@ -12,4 +12,11 @@ mxmlparse: mxmlparse.cc
 	$(CXX) -o mxmlparse mxmlparse.cc -O2 -Wall -g -std=c++20
 
 clean:
-	rm -f $(PROGS)
+	rm -f $(PROGS) testsmscript
+
+.PHONY: check
+check: testsmscript
+	./testsmscript
+
+testsmscript: ../tests/test_smscript.cc smscript.cc
+	$(CXX) -o $@ ../tests/test_smscript.cc `pkg-config --cflags --libs spectmorph glib-2.0` -O2 -Wall -g
