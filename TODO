@@ -16,7 +16,6 @@ High Priority H
  X ramp for volume normalization @, 6
  X support non released plosives for instance t_>n or p_>m
  - support syllabic consonants m_= synthesis via m_m, l=, v=,S=,...
- X 2d morph: vowels pitch and dynamic for insertions
  - insertions could randomize loop start position
  - replace ku+vowel & kU+vowel -> kv+vowel
  - deal with large silence between recordings
@@ -73,6 +72,7 @@ Fix annotations:
  - voice/sven/voice.txt @ 802.000000
 
 Done:
+ - 2d morph: vowels pitch and dynamic for insertions
  X morphing for overlapping segments
  X morphing into / out of insertions
  - currently melisma freq and note text are not in sync
