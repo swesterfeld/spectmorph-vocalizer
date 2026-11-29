@@ -91,13 +91,14 @@ def write_smscript(
 
     with script_file.open("w", encoding="utf-8") as script:
         print(f'load "{sm_file}"', file=script)
-        print("morphing 0.5", file=script)
 
         # smscript has a built-in 15-cent vibrato.  freq-glissando ramps its
         # vibrato depth to zero over 30 ms.  Prime that smoother with a silent
         # frame; the caller removes these samples from the resulting WAV.
-        print("seek 0 0 0 0", file=script)
-        print("seek 1 0 0 0", file=script)
+        print("seek source_a 0 0 0", file=script)
+        print("seek source_b 0 0 0", file=script)
+        print("morph render source_a source_b 0.5", file=script)
+        print("output render", file=script)
         print(f"freq-glissando {frequency:.12g}", file=script)
         print(f"process {WARMUP_SAMPLES}", file=script)
 
@@ -109,8 +110,8 @@ def write_smscript(
             # Both morph inputs use the same unscaled frame.  The .volume file
             # is deliberately used only for timing; its amplitude column is not
             # applied to the already encoded spectral data.
-            print(f"seek 0 0 {position:.17g} 1", file=script)
-            print(f"seek 1 0 {position:.17g} 1", file=script)
+            print(f"seek source_a 0 {position:.17g} 1", file=script)
+            print(f"seek source_b 0 {position:.17g} 1", file=script)
             print(f"process {sample_count}", file=script)
 
 

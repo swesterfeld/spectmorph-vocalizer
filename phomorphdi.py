@@ -389,8 +389,18 @@ sfz_nucleus_starts = {}
 volume_closure_times: dict[int, float] = {}
 # TODO: should we use this (or similar) for sfz and melisma as well (safe jump in inaudible region)
 
+@dataclass
+class ItemSource:
+  segment: str = ""
+  pos1: float = 0
+  pos2: float = 0
+  volume_factor: float = 1
+
 class Item:
-  pass
+  def __init__ (self):
+    self.sources = [ItemSource()]
+    # Fraction of the second source, independent of adjacent-item morphing.
+    self.source_morphing = 0.0
 
 @dataclass
 class FrequencySpan:
@@ -581,11 +591,11 @@ for i in range (len (pho)):
   if pho[i][0] == "_":
     item = Item()
     # Rests are muted, but still need a model that was actually loaded.
-    item.segment = "voice" if "voice" in lines_dict else next (iter (lines_dict))
-    item.pos1 = 0
-    item.pos2 = 0.001
+    item.sources[0].segment = "voice" if "voice" in lines_dict else next (iter (lines_dict))
+    item.sources[0].pos1 = 0
+    item.sources[0].pos2 = 0.001
     item.type = "M"
-    item.volume_factor = 0
+    item.sources[0].volume_factor = 0
     item.ms = pho[i][-1].v_time
     item.lyric = "_"
     items.append (item)
@@ -603,12 +613,12 @@ for i in range (len (pho)):
       pos2 = mv[1][0]
       item = Item()
       if P1.endswith ("="):
-        item.volume_factor = volume_factor_syllabic (mseg, mv[0][0])
+        item.sources[0].volume_factor = volume_factor_syllabic (mseg, mv[0][0])
       else:
-        item.volume_factor = volume_factor (mseg, mv[0][0], P1)
-      item.segment = mseg
-      item.pos1 = pos1
-      item.pos2 = pos2
+        item.sources[0].volume_factor = volume_factor (mseg, mv[0][0], P1)
+      item.sources[0].segment = mseg
+      item.sources[0].pos1 = pos1
+      item.sources[0].pos2 = pos2
       item.type = "M"
       item.ms = pho[i][-1].v_time
       item.lyric = pho[i][0]
@@ -630,10 +640,10 @@ for i in range (len (pho)):
       mseg = mv[0]
       mv = mv[1:]
       item = Item()
-      item.segment = mseg
-      item.pos1 = mv[0][0] # FIXME should be before a_a marker
-      item.pos2 = mv[1][0]
-      item.volume_factor = volume_factor (mseg, mv[0][0], Vs[0]) # FIXME: could ramp for different volumes for Vs
+      item.sources[0].segment = mseg
+      item.sources[0].pos1 = mv[0][0] # FIXME should be before a_a marker
+      item.sources[0].pos2 = mv[1][0]
+      item.sources[0].volume_factor = volume_factor (mseg, mv[0][0], Vs[0]) # FIXME: could ramp for different volumes for Vs
       item.type = "M"
       item.ms = time1
       item.lyric = Vs[0]
@@ -645,10 +655,10 @@ for i in range (len (pho)):
       md = md[1:]
 
       item = Item()
-      item.segment = mseg
-      item.pos1 = md[0][0]
-      item.pos2 = md[1][0]
-      item.volume_factor = volume_factor (mseg, md[0][0], Vs[0]) # FIXME: could ramp for different volumes for Vs
+      item.sources[0].segment = mseg
+      item.sources[0].pos1 = md[0][0]
+      item.sources[0].pos2 = md[1][0]
+      item.sources[0].volume_factor = volume_factor (mseg, md[0][0], Vs[0]) # FIXME: could ramp for different volumes for Vs
       item.type = "M"
       item.ms = time2
       item.lyric = pho[i][0]
@@ -680,15 +690,15 @@ for i in range (len (pho)):
       vnorm = m[1]
       m = m[2:]
       item = Item()
-      item.segment = mseg
+      item.sources[0].segment = mseg
       item.lyric = P1 + P2
       item.type = "D"
       item.ms = (float (pho[i][1]) + float (pho[i + 1][1])) / 2
       item.ms += hiatus_extensions.get (i, 0)
       pos1, pos2 = diphone_bounds (P1, P2, m)
-      item.pos1 = pos1
-      item.pos2 = pos2
-      item.volume_factor = vnorm
+      item.sources[0].pos1 = pos1
+      item.sources[0].pos2 = pos2
+      item.sources[0].volume_factor = vnorm
       if P1 != "_" and P2 != "_":
         # At this boundary the next diphone begins, including the burst
         # for plosives. Keep rest changes at their original silent midpoint.
@@ -727,17 +737,18 @@ time_stretch = 1
 total_ms = 0
 for item in items:
   if item.ms > 0:
-    compression = (item.pos2 - item.pos1) * 1000 / item.ms
+    compression = (item.sources[0].pos2 - item.sources[0].pos1) * 1000 / item.ms
   else:
     compression = 1
-  print ("ITEM: %-5s %-5s %7.2f %7.2f %7.2f" % (item.type, item.lyric, item.ms, compression, item.volume_factor), file=sys.stderr)
+  print ("ITEM: %-5s %-5s %7.2f %7.2f %7.2f" % (item.type, item.lyric, item.ms, compression, item.sources[0].volume_factor), file=sys.stderr)
   if item.ms > 0:
+    item.node_name = "item_%d" % len (synlist)
     synlist.append (item)
     if args.debug:
       debug_items.append ({"start_ms": total_ms * time_stretch,
                            "end_ms": (total_ms + item.ms) * time_stretch,
                            "label": item.lyric, "type": item.type})
-    print ("%f\t%f\t%s" % (item.pos1, item.pos2, "trace_" + item.lyric), file=trace_file)
+    print ("%f\t%f\t%s" % (item.sources[0].pos1, item.sources[0].pos2, "trace_" + item.lyric), file=trace_file)
     print ("%f\t%f\t%s" % (total_ms / 1000 * time_stretch, (total_ms + item.ms) / 1000 * time_stretch, "I" + item.lyric), file=item_file)
   total_ms += item.ms
 print ("TOTAL_MS:", total_ms, file=sys.stderr)
@@ -1067,24 +1078,47 @@ def is_insertion (item):
     return True
   return False
 
-def item_to_pos (slot, item, pos_ms, volume_factor):
+def source_to_pos (node_name, source, item, pos_ms, volume_factor):
   if is_insertion (item) and item.lyric != "_":
     # TODO: could start at random point in time
     # ping pong loop for the insertion
-    loop_len_ms = int ((item.pos2 - item.pos1) * 1000)
+    loop_len_ms = int ((source.pos2 - source.pos1) * 1000)
     assert (loop_len_ms > 0)
     ping_pong_len_ms = loop_len_ms * 2
     ping_pong_pos_ms = int (pos_ms) % ping_pong_len_ms
     if ping_pong_pos_ms < loop_len_ms:
       # ping part of the ping-pong loop (forward)
-      ct = item.pos1 + ping_pong_pos_ms / 1000
+      ct = source.pos1 + ping_pong_pos_ms / 1000
     else:
       # pong part of the ping-pong loop (backward)
-      ct = item.pos2 - (ping_pong_pos_ms - loop_len_ms) / 1000
+      ct = source.pos2 - (ping_pong_pos_ms - loop_len_ms) / 1000
   else:
     frac = pos_ms / item.ms
-    ct = item.pos1 * (1 - frac) + item.pos2 * frac
-  print ("seek", slot, lines_dict[item.segment].number, time_to_pos (item.segment, ct), item.volume_factor * volume_factor)
+    ct = source.pos1 * (1 - frac) + source.pos2 * frac
+  print ("seek", node_name, lines_dict[source.segment].number, time_to_pos (source.segment, ct), source.volume_factor * volume_factor)
+
+def item_to_pos (item, pos_ms, volume_factor):
+  if len (item.sources) not in (1, 2):
+    raise ValueError ("synthesis items require one or two sources")
+  if not 0 <= item.source_morphing <= 1:
+    raise ValueError ("source morphing must be between 0 and 1")
+  source_names = []
+  for index, source in enumerate (item.sources):
+    name = "%s_source_%d" % (item.node_name, index)
+    source_to_pos (name, source, item, pos_ms, volume_factor)
+    source_names.append (name)
+  if len (source_names) == 1:
+    return source_names[0]
+  print ("morph", item.node_name, *source_names, item.source_morphing)
+  return item.node_name
+
+def transition_to_output (left, left_ms, right, right_ms, weight, volume_factor):
+  left_node = item_to_pos (left, left_ms, volume_factor)
+  right_node = item_to_pos (right, right_ms, volume_factor)
+  name = "transition_%s_%s" % (left.node_name, right.node_name)
+  print ("morph", name, left_node, right_node, weight)
+  print ("output", name)
+
 
 def use_direct_pitch (ms, next_ms):
   if find_glissando_freq (ms) is not None or find_glissando_freq (next_ms) is not None:
@@ -1120,8 +1154,6 @@ while True:
   if args.debug:
     debug_samples.append ([ms * time_stretch, volume_factor, sfz_factor, volume_midi, freq, high_shelf_gain])
 
-  # TODO: morphing can jump from 0 to 1 or back, which is typically inaudible,
-  # but should be fixed anyway
   done = False
   if is_insertion (item):
     fade_in = 50
@@ -1136,25 +1168,20 @@ while True:
   if last_item and pos_ms < fade_in:
     # morph from last item into this item
     morphing = 0.5 + pos_ms / fade_in / 2
-    item_to_pos (0, last_item, last_item.ms + pos_ms, volume_factor)
-    item_to_pos (1, item, pos_ms, volume_factor)
-    print ("morphing", morphing)
+    transition_to_output (last_item, last_item.ms + pos_ms, item, pos_ms, morphing, volume_factor)
     done = True
   if next_item and item.ms - pos_ms < fade_out:
     # morph from this item into next item
     morphing = 0.5 - (item.ms - pos_ms) / fade_out / 2
-    item_to_pos (0, item, pos_ms, volume_factor)
-    item_to_pos (1, next_item, pos_ms - item.ms, volume_factor)
-    print ("morphing", morphing)
+    transition_to_output (item, pos_ms, next_item, pos_ms - item.ms, morphing, volume_factor)
     done = True
 
   if not done:
-    item_to_pos (0, item, pos_ms, volume_factor)
-    item_to_pos (1, item, pos_ms, volume_factor)
-    print ("morphing", 0)
+    node_name = item_to_pos (item, pos_ms, volume_factor)
+    print ("output", node_name)
 
   frac = pos_ms / item.ms
-  ct = item.pos1 * (1 - frac) + item.pos2 * frac
+  ct = item.sources[0].pos1 * (1 - frac) + item.sources[0].pos2 * frac
   print ("label \"%s:%.3f\"" % (item.lyric, ct))
   print ("process 48")
 

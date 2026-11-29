@@ -79,3 +79,56 @@ reported as errors. `VOICE_DISABLED=1` disables the whole group. Other `.sh`
 configurations can define additional groups or individual segments, but must
 not select the same segment twice. Configurations without `VOICE_SEGMENT_GLOB`
 continue to load the segment with the same basename as the `.sh` file.
+
+Synthesis graph
+===============
+`smscript` evaluates a graph of named sources and binary spectral morphs.
+It has no fixed source count and no knowledge of notes, dynamics or items:
+
+```text
+seek lower 0 0.25 0.5
+seek upper 1 0.60 0.4
+morph insertion lower upper 0.3
+seek diphone 2 0.10 0.5
+morph transition insertion diphone 0.75
+output transition
+process 48
+```
+
+The commands are:
+
+- `seek <name> <model-index> <position> <gain>` creates or updates a source.
+  Model indices refer to preceding `load` commands; positions are normalized
+  to the model's length. Each source retains its own formant-correction state.
+- `morph <name> <left> <right> <weight>` creates a morph or updates its weight.
+  Weight 0 selects the left input, 1 selects the right. Other weights use
+  DB_LINEAR spectral morphing after source normalization and pitch correction.
+- `output <name>` selects the source or morph consumed by subsequent `process`
+  commands. An output must be selected before processing.
+
+Inputs must already exist when a morph is created. Node types and morph inputs
+are immutable; subsequent commands update source data and morph weights.
+These rules guarantee a DAG. Nodes persist for the script's lifetime, so names
+can be reused for updates and shared by multiple parents. Each callback evaluates
+only the selected output's dependencies, once per node in dependency order.
+Cached spectral blocks are discarded between callbacks. Invalid references,
+rewiring and weights outside 0..1 are rejected with a script error.
+
+`phomorphdi.py` represents an item with one or two `ItemSource` records, each
+with its own segment, source bounds and normalization factor.
+`item.source_morphing` is the fraction of its second source. Source names stay
+the same through an item's interior and adjacent transitions. Python builds
+internal morphs and transition morphs using the same generic commands.
+Current selection still creates one source per item; pitch and dynamic
+interpolation are separate follow-up changes.
+
+Old slot-based scripts must be regenerated. Build and test with:
+
+```sh
+make -C src smscript
+make check
+make -C src check
+```
+
+The C++ graph checks use synthetic spectral blocks and require the SpectMorph
+build dependencies; the Python source-loop checks need no voice audio models.

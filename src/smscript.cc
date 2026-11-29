@@ -11,23 +11,68 @@
 #include "svf.hh"
 #include "paramsmoother.hh"
 
+#include <optional>
+#include <cstdlib>
+#include <unordered_map>
+#include <unordered_set>
+
 using namespace SpectMorph;
 
 using std::vector;
 using std::string;
-using std::array;
+
+[[noreturn]] static void
+die (const string& reason)
+{
+  fprintf (stderr, "%s\n", reason.c_str());
+  exit (1);
+}
 
 class ScriptBlockSource : public LiveDecoderSource
 {
-  Audio                       my_audio;
-  array<AudioBlock, 2>        my_audio_block;
-  array<FormantCorrection, 2> formant_correction;
-  array<double, 2>            block_volume_factor {};
-  RTMemoryArea&               rt_memory_area;
-  double                      morphing = 0;
-  double                      time_ms = 0;
-  string                      label;
-  FILE                       *frames_file{};
+  struct Source
+  {
+    AudioBlock block;
+    FormantCorrection correction;
+    double volume = 0;
+    double time_ms = 0;
+  };
+  struct Node
+  {
+    size_t order;
+    std::unique_ptr<Source> source;
+    Node *left = nullptr, *right = nullptr;
+    double weight = 0;
+    // Recreated for every callback; its storage belongs to RTMemoryArea.
+    std::optional<RTAudioBlock> result;
+  };
+  Audio my_audio;
+  RTMemoryArea& rt_memory_area;
+  std::unordered_map<string, std::unique_ptr<Node>> nodes;
+  vector<Node *> render_order;
+  Node *output_node = nullptr;
+  bool triggered = false;
+  double time_ms = 0;
+  string label;
+  FILE *frames_file {};
+
+  Node *
+  find_node (const string& name) const
+  {
+    auto it = nodes.find (name);
+    if (it == nodes.end())
+      die ("unknown node: " + name);
+    return it->second.get();
+  }
+  void
+  initialize_source (Source& source)
+  {
+    source.correction.set_mode (FormantCorrection::MODE_HARMONIC_RESYNTHESIS);
+    source.correction.set_max_partials (1000);
+    source.correction.set_fuzzy_resynth (20);
+    source.correction.retrigger();
+    source.time_ms = time_ms;
+  }
 public:
   ScriptBlockSource (float mix_freq, RTMemoryArea& rt_memory_area, FILE *frames_file) :
     rt_memory_area (rt_memory_area),
@@ -44,20 +89,15 @@ public:
   void retrigger (int channel, float freq, int midi_velocity)
   {
     printf ("retrigger\n");
-    for (auto& fc : formant_correction)
-      {
-        fc.set_mode (FormantCorrection::MODE_HARMONIC_RESYNTHESIS);
-        fc.set_max_partials (1000);
-        fc.set_fuzzy_resynth (20);
-        fc.retrigger();
-      }
+    triggered = true;
+    for (auto& entry : nodes)
+      if (entry.second->source)
+        initialize_source (*entry.second->source);
     my_audio.fundamental_freq = freq;
   }
   void
   advance (double time_delta_ms)
   {
-    for (auto& fc : formant_correction)
-      fc.advance (time_delta_ms);
     time_ms += time_delta_ms;
   }
   Audio *audio()
@@ -70,51 +110,117 @@ public:
     fprintf (frames_file, "%s\n", /* avoid i18n using string_printf */
         string_printf ("%f\t%f\t%s", time_ms / 1000, time_ms / 1000, label.c_str()).c_str());
 
-    if (block_volume_factor[0] == 0 && block_volume_factor[1] == 0)
+    require_output();
+    // Child nodes always precede their parents. Shared nodes occur once in
+    // this plan, so stateful formant correction also runs once per callback.
+    for (Node *node : render_order)
       {
-        /* silence */
-        out_block.noise.set_capacity (my_audio_block[0].noise.size());
-        for (size_t i = 0; i < my_audio_block[0].noise.size(); i++)
-          out_block.noise.push_back (0);
+        node->result.emplace (&rt_memory_area);
+        auto& result = *node->result;
+        if (node->source)
+          {
+            auto& source = *node->source;
+            source.correction.advance (time_ms - source.time_ms);
+            source.time_ms = time_ms;
+            if (source.volume == 0)
+              {
+                result.noise.set_capacity (source.block.noise.size());
+                for (size_t i = 0; i < source.block.noise.size(); i++)
+                  result.noise.push_back (0);
+              }
+            else
+              source.correction.process_block (source.block, result);
+          }
+        else if (node->weight == 0 || node->weight == 1)
+          result.assign (*(node->weight == 0 ? node->left : node->right)->result);
+        else
+          morph (result, true, *node->left->result, true, *node->right->result,
+                 node->weight * 2 - 1, MorphUtils::MorphMode::DB_LINEAR);
       }
-    else
-      {
-        RTAudioBlock block_a (&rt_memory_area);
-        RTAudioBlock block_b (&rt_memory_area);
-
-        formant_correction[0].process_block (my_audio_block[0], block_a);
-        formant_correction[1].process_block (my_audio_block[1], block_b);
-        morph (out_block, true, block_a, true, block_b, morphing, MorphUtils::MorphMode::DB_LINEAR);
-      }
+    out_block.assign (*output_node->result);
     return true;
   }
   void
-  set_audio_block (size_t blk, const AudioBlock& in_block, double ratio, double volume_factor)
+  set_audio_block (const string& name, const AudioBlock& in_block, double ratio, double volume_factor)
   {
-    formant_correction[blk].set_ratio (ratio);
-    block_volume_factor[blk] = volume_factor;
-
-    /* scale volume of in_block * volume_factor */
-    AudioBlock block = in_block;
-    const int norm_delta_idb = sm_factor2delta_idb (volume_factor);
-
-    vector<uint16_t>& mags = block.mags;
-    for (size_t i = 0; i < mags.size(); i++)
-      mags[i] = std::clamp (mags[i] + norm_delta_idb, 0, 65535);
-
-    vector<uint16_t>& noise = block.noise;
-    for (size_t i = 0; i < noise.size(); i++)
-      noise[i] = std::clamp (noise[i] + norm_delta_idb, 0, 65535);
-
-    vector<uint16_t>& env = block.env;
-    for (size_t i = 0; i < env.size(); i++)
-      env[i] = std::clamp (env[i] + norm_delta_idb, 0, 65535);
-    my_audio_block[blk] = block;
+    if (!std::isfinite (volume_factor) || volume_factor < 0 || !std::isfinite (ratio) || ratio <= 0)
+      die ("invalid source gain or pitch ratio: " + name);
+    auto it = nodes.find (name);
+    if (it == nodes.end())
+      {
+        auto node = std::make_unique<Node>();
+        node->order = nodes.size();
+        node->source = std::make_unique<Source>();
+        if (triggered)
+          initialize_source (*node->source);
+        it = nodes.emplace (name, std::move (node)).first;
+      }
+    if (!it->second->source)
+      die ("seek cannot replace morph node: " + name);
+    auto& source = *it->second->source;
+    source.correction.set_ratio (ratio);
+    source.volume = volume_factor;
+    source.block = in_block;
+    // Zero gain is handled explicitly in rt_audio_block (no log of zero).
+    if (volume_factor > 0)
+      {
+        const int delta = sm_factor2delta_idb (volume_factor);
+        for (auto *values : { &source.block.mags, &source.block.noise, &source.block.env })
+          for (auto& value : *values)
+            value = std::clamp (value + delta, 0, 65535);
+      }
   }
   void
-  set_morphing (double morphing)
+  set_morph (const string& name, const string& left_name, const string& right_name, double weight)
   {
-    this->morphing = morphing;
+    if (!std::isfinite (weight) || weight < 0 || weight > 1)
+      die ("morph weight must be between 0 and 1: " + name);
+    Node *left = find_node (left_name), *right = find_node (right_name);
+    auto it = nodes.find (name);
+    if (it == nodes.end())
+      {
+        auto node = std::make_unique<Node>();
+        node->order = nodes.size();
+        node->left = left;
+        node->right = right;
+        it = nodes.emplace (name, std::move (node)).first;
+      }
+    // Immutable edges plus references to existing nodes guarantee a DAG.
+    if (it->second->source || it->second->left != left || it->second->right != right)
+      die ("cannot change node type or morph inputs: " + name);
+    it->second->weight = weight;
+  }
+  void
+  set_output (const string& name)
+  {
+    Node *root = find_node (name);
+    if (root == output_node)
+      return;
+    output_node = root;
+    render_order.clear();
+    vector<Node *> pending { root };
+    std::unordered_set<Node *> visited;
+    while (!pending.empty())
+      {
+        Node *node = pending.back();
+        pending.pop_back();
+        if (!visited.insert (node).second)
+          continue;
+        render_order.push_back (node);
+        if (!node->source)
+          {
+            pending.push_back (node->left);
+            pending.push_back (node->right);
+          }
+      }
+    std::sort (render_order.begin(), render_order.end(),
+               [] (const Node *a, const Node *b) { return a->order < b->order; });
+  }
+  void
+  require_output() const
+  {
+    if (!output_node)
+      die ("process requires an output node");
   }
   void
   set_portamento_freq (float freq)
@@ -187,8 +293,8 @@ main (int argc, char **argv)
   vector<float> output;
   while (script_parser.next())
     {
-      int i, blk;
-      string s;
+      int i;
+      string s, node_name, left_name, right_name;
       double d, f, v;
 
       if (script_parser.command ("load", s))
@@ -203,6 +309,9 @@ main (int argc, char **argv)
         }
       else if (script_parser.command ("process", i))
         {
+          source.require_output();
+          if (i <= 0)
+            die ("process sample count must be positive");
           size_t offset = output.size();
           output.resize (output.size() + i);
           vector<float> freq_in (i);
@@ -256,24 +365,31 @@ main (int argc, char **argv)
                 }
             }
         }
-      else if (script_parser.command ("seek", blk, i, d, v))
+      else if (script_parser.command ("seek", node_name, i, d, v))
         {
-          assert (i >= 0 && size_t (i) < audio_vector.size());
+          if (i < 0 || size_t (i) >= audio_vector.size() || !std::isfinite (d))
+            die ("invalid seek model or position");
           const auto& active_audio = audio_vector[i];
 
+          if (active_audio->contents.empty())
+            die ("cannot seek an empty model");
           int start = 0;
           int end = active_audio->contents.size() - 1;
-          int index = std::clamp (sm_round_positive (d * end), start, end);
+          int index = std::clamp (sm_round_positive (std::clamp (d, 0.0, 1.0) * end), start, end);
 
-          source.set_audio_block (blk, active_audio->contents[index], freq / active_audio->fundamental_freq, v);
+          source.set_audio_block (node_name, active_audio->contents[index], freq / active_audio->fundamental_freq, v);
         }
       else if (script_parser.command ("label", s))
         {
           source.set_label (s);
         }
-      else if (script_parser.command ("morphing", d))
+      else if (script_parser.command ("morph", node_name, left_name, right_name, d))
         {
-          source.set_morphing (d * 2 - 1);
+          source.set_morph (node_name, left_name, right_name, d);
+        }
+      else if (script_parser.command ("output", node_name))
+        {
+          source.set_output (node_name);
         }
       else if (script_parser.command ("high-shelf-gain", d))
         {
@@ -283,6 +399,7 @@ main (int argc, char **argv)
         {
           script_parser.die_if_unknown();
         }
+
     }
   WavData wav_data (output, 1, 48000, 24);
   if (!wav_data.save (argv[2]))
@@ -291,4 +408,5 @@ main (int argc, char **argv)
       return 1;
     }
   fclose (frames_file);
+  return 0;
 }
