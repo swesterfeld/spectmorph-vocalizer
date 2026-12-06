@@ -22,6 +22,7 @@ High Priority H
  - test tuning for input material
  - trill (r) handling (naive stretching or compression sounds unnatural)
  - update Encoder to skip digital silence to keep memory usage and disk usage small
+ - upbeat fails in stoi (mxmlparse)
 
 improved handling for plosives
  - merge tata.py rules into phomorphdi.py
