@@ -270,14 +270,14 @@ struct Dynamic
 };
 
 static const std::vector<Dynamic> dynamics = {
-  {"pppp", 15},
-  {"ppp",  20},
-  {"pp",   30},
-  {"p",    45},
-  {"mp",   60},
-  {"mf",   80},
-  {"f",    100},
-  {"ff",   120},
+  {"pppp",  29},
+  {"ppp",   35},
+  {"pp",    43},
+  {"p",     52},
+  {"mp",    63},
+  {"mf",    77},
+  {"f",     94},
+  {"ff",   115},
   {"fff",  140},
   {"ffff", 150} // extended extreme
 };
