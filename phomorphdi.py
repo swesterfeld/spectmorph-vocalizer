@@ -355,8 +355,8 @@ def strip_syllabic_postfix (P):
 
 def dynamic_level (name):
   # Same MIDI-like scale as the score dynamics in src/mxmlparse.cc.
-  return {"pppp": 15, "ppp": 20, "pp": 30, "p": 45, "mp": 60,
-          "mf": 80, "f": 100, "ff": 120, "fff": 140, "ffff": 150}.get (name)
+  return {"pppp": 29, "ppp": 35, "pp": 43, "p": 52, "mp": 63,
+          "mf": 77, "f": 94, "ff": 115, "fff": 140, "ffff": 150}.get (name)
 
 def insertion_dynamic (label):
   if "-" in label:
