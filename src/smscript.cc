@@ -141,10 +141,12 @@ public:
     return true;
   }
   void
-  set_audio_block (const string& name, const AudioBlock& in_block, double ratio, double volume_factor)
+  set_audio_block (const string& name, const AudioBlock& in_block, double ratio, double volume_factor, double retune = 1)
   {
     if (!std::isfinite (volume_factor) || volume_factor < 0 || !std::isfinite (ratio) || ratio <= 0)
       die ("invalid source gain or pitch ratio: " + name);
+    if (!std::isfinite (retune) || retune <= 0)
+      die ("invalid retune factor: " + name);
     auto it = nodes.find (name);
     if (it == nodes.end())
       {
@@ -158,9 +160,13 @@ public:
     if (!it->second->source)
       die ("seek cannot replace morph node: " + name);
     auto& source = *it->second->source;
-    source.correction.set_ratio (ratio);
+    // Retune without moving the envelope: harmonic resynthesis plays partial i at
+    // i * env_f0 with magnitude env (i * ratio), so scaling both by the retune factor
+    // keeps the envelope in place and interpolates it only once.
+    source.correction.set_ratio (ratio * retune);
     source.volume = volume_factor;
     source.block = in_block;
+    source.block.env_f0 *= retune;
     // Zero gain is handled explicitly in rt_audio_block (no log of zero).
     if (volume_factor > 0)
       {
@@ -234,6 +240,38 @@ public:
   }
 };
 
+/* foo.sm -> foo.retune (written by mkplan): "time_ms factor ..." per frame */
+static vector<double>
+load_retune (const string& sm_file, size_t n_frames)
+{
+  string filename = sm_file;
+  if (filename.size() > 3 && filename.substr (filename.size() - 3) == ".sm")
+    filename.resize (filename.size() - 3);
+  filename += ".retune";
+
+  vector<double> factors;
+  FILE *file = fopen (filename.c_str(), "r");
+  if (!file)
+    return factors;
+  char buffer[1024];
+  while (fgets (buffer, sizeof (buffer), file))
+    {
+      if (buffer[0] == '#')
+        continue;
+      char *end = nullptr;
+      g_ascii_strtod (buffer, &end); // time_ms; locale independent parsing
+      char *factor_start = end;
+      double factor = g_ascii_strtod (factor_start, &end);
+      if (end == factor_start || !std::isfinite (factor) || factor <= 0)
+        die ("invalid line in " + filename);
+      factors.push_back (factor);
+    }
+  fclose (file);
+  if (factors.size() != n_frames)
+    die (string_printf ("%s: %zd retune factors for %zd frames", filename.c_str(), factors.size(), n_frames));
+  printf ("using retune factors from %s\n", filename.c_str());
+  return factors;
+}
 
 int
 main (int argc, char **argv)
@@ -289,6 +327,7 @@ main (int argc, char **argv)
   live_decoder.retrigger (0, freq, 127);
 
   vector<std::unique_ptr<Audio>> audio_vector;
+  vector<vector<double>> retune_vector; // per audio: optional per frame retune factors
 
   vector<float> output;
   while (script_parser.next())
@@ -305,6 +344,7 @@ main (int argc, char **argv)
           Error error = audio->load (s);
           assert (!error);
 
+          retune_vector.push_back (load_retune (s, audio->contents.size()));
           audio_vector.push_back (std::move (audio));
         }
       else if (script_parser.command ("process", i))
@@ -377,7 +417,9 @@ main (int argc, char **argv)
           int end = active_audio->contents.size() - 1;
           int index = std::clamp (sm_round_positive (std::clamp (d, 0.0, 1.0) * end), start, end);
 
-          source.set_audio_block (node_name, active_audio->contents[index], freq / active_audio->fundamental_freq, v);
+          const auto& retune = retune_vector[i];
+          source.set_audio_block (node_name, active_audio->contents[index], freq / active_audio->fundamental_freq, v,
+                                  retune.empty() ? 1 : retune[index]);
         }
       else if (script_parser.command ("label", s))
         {

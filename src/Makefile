@@ -2,10 +2,10 @@ PROGS = smscript mkplan mxmlparse testhsh
 
 all: $(PROGS)
 
-smscript: smscript.cc
+smscript: smscript.cc retune.hh pyin.hh
 	$(CXX) -o smscript smscript.cc `pkg-config --cflags --libs spectmorph glib-2.0` -O2 -Wall -g
 
-mkplan: mkplan.cc
+mkplan: mkplan.cc pyin.hh retune.hh
 	$(CXX) -o mkplan mkplan.cc `pkg-config --cflags --libs spectmorph glib-2.0` -O2 -Wall -g
 
 mxmlparse: mxmlparse.cc

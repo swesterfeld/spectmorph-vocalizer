@@ -5,6 +5,7 @@
 #include <sys/resource.h>
 
 #include "spectmorph.hh"
+#include "retune.hh"
 
 using namespace SpectMorph;
 
@@ -48,6 +49,50 @@ print_memory_usage (const std::string& where)
   printf (" - Virtual Memory: %.2f MB\n", (vm_size * page_size) / (1024.0 * 1024.0));
 }
 
+static std::string
+replace_extension (const std::string& filename, const std::string& ext)
+{
+  auto dot = filename.rfind ('.');
+  auto slash = filename.rfind ('/');
+  if (dot == std::string::npos || (slash != std::string::npos && dot < slash))
+    return filename + ext;
+  return filename.substr (0, dot) + ext;
+}
+
+static bool
+write_retune (Audio& audio, const WavData& wav_data, const std::string& flac, const std::string& plan)
+{
+  std::string label_file = replace_extension (flac, ".txt");
+  std::string retune_file = replace_extension (plan, ".retune");
+
+  vector<Retune::Label> labels;
+  if (!Retune::load_labels (label_file, labels))
+    {
+      fprintf (stderr, "mkplan: can't load labels: %s\n", label_file.c_str());
+      return false;
+    }
+  if (wav_data.mix_freq() != audio.mix_freq)
+    {
+      fprintf (stderr, "mkplan: mix freq mismatch between flac and encoded audio\n");
+      return false;
+    }
+  Retune::Params params;
+  if (getenv ("RETUNE_FLATTEN")) // A/B: consonants exactly on the note
+    params.flatten_consonants = true;
+  vector<Retune::Frame> frames;
+  if (!Retune::analyze (audio, wav_data.samples(), labels, params, frames))
+    {
+      fprintf (stderr, "mkplan: pitch analysis failed\n");
+      return false;
+    }
+  if (!Retune::save (retune_file, frames, audio.fundamental_freq))
+    {
+      fprintf (stderr, "mkplan: can't write %s\n", retune_file.c_str());
+      return false;
+    }
+  return true;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -79,9 +124,8 @@ main (int argc, char **argv)
   sample->set_midi_note (atof (argv[5]));
 
   auto tune = instrument.auto_tune();
-  tune.method = tune.SMOOTH;
-  tune.enabled = true;
-  tune.partials = 3;
+  // Retuning is done by pYIN + labels below (Retune), stored as separate factors.
+  tune.enabled = false;
   instrument.set_auto_tune (tune);
 
   auto enc_cfg = instrument.encoder_config();
@@ -130,6 +174,8 @@ main (int argc, char **argv)
                           auto str = string_printf ("%f %f", audio->frame_step_ms * i - zero_values_at_start_ms + audio->frame_size_ms / 2, relative_volume); // avoid i18n
                           fprintf (vol_file, "%s\n", str.c_str());
                         }
+                      if (!write_retune (*audio, wav_data, argv[2], argv[3]))
+                        return 1;
                       audio->save (argv[3]);
                     }
                 }
