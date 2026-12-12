@@ -12,6 +12,7 @@
 
 #include "retunebench.hh"
 #include "pitchmodel.hh"
+#include "retuneoptimizer.hh"
 
 #include <map>
 
@@ -31,6 +32,7 @@ algorithms()
       } },
 
     /* candidates */
+    { "optimizer", RetuneOptimizer::retune },
     { "model", [] (const Segment& seg) {       // pitchmodel.hh: trend filter + robust offset + soft limits
         vector<double> w (seg.vowel.begin(), seg.vowel.end());
         auto res = PitchModel::retune (seg.pitch, w, seg.step_ms, PitchModel::Params());

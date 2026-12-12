@@ -193,7 +193,10 @@ corners.
 - Sven 639 /j/ (−994), Sven 309 /v/ (−990), Sven 402 /v/, Sven 353 /z/,
   Sven 696 /d/.
 - **Counterexample, Claudia 017 /v/:** in one version it became a flat
-  line at −300 c for 150 ms. That is not acceptable.
+  line at −300 c for 150 ms. Near-flat shelves inside the corridor also
+  fail when the singer is still moving. Compare the pitch excursion on the
+  descending and returning limbs of the dip. M8 measures correlation and M9
+  measures time near the limit; neither measures how much movement survives.
 
 **R12 Consonants follow the sung note level, not the target note.** A
 consonant sung at the same pitch as its flat vowel moves together with that
