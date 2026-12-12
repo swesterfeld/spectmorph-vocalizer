@@ -33,12 +33,23 @@ struct Params
   double smooth_ms   = 100;  // moving average of the pitch deviation (keeps vibrato)
   double amount      = 1;    // 1: fully correct the smoothed deviation
   double ramp_ms     = 20;   // inward crossfade at the edges of retuned regions
-  double edge_ms     = 30;   // label tolerance next to sonorant boundaries
+  double edge_ms     = 30;   // label tolerance next to boundaries of voiced labels
   double max_dev_st  = 20;   // larger deviations stay untouched (deep /z/ /v/ dips reach about 17 st)
   double flatten_ramp_ms = 30; // flatten mode: vowel side crossfade from smoothed to per frame correction
   bool   flatten_consonants = false; // true: consonants exactly on the note (old behaviour, for A/B)
   double baseline_search_ms = 150;   // how far to look for the vowels around a consonant run
   double consonant_sigma_ms = 10;    // gaussian smoothing of the consonant target pitch
+
+  /* safe corridor around the note for the final retuned pitch (morph partial matching) */
+  double corridor_cents = 300;       // retuned pitch stays within +- this (0: off)
+  double corridor_knee_cents = 100;  // below this the retuned pitch is not changed
+
+  /* vowel edges: onset/offset glides must not drag the vowel average along */
+  double vowel_median_ms = 300;      // local median of the vowel pitch (robust level)
+  double vowel_core_cents = 120;     // frames closer than this to the median form the vowel average
+  double vowel_hold_ms = 150;        // near vowel edges the level is held at its settled value
+  double vowel_knee_cents = 60;      // residual (vibrato) up to this stays unchanged ...
+  double vowel_limit_cents = 60;     // ... larger residuals (glides) are log compressed
 
   /* Viterbi voicing prior from the labels (replaces the harmonic contrast veto) */
   bool   label_voicing_prior = true;
@@ -64,6 +75,30 @@ excursion_limit_cents (const string& label)
   if (label_class (label) == LabelClass::UNVOICED) /* voiced edge frames */
     return 180;
   return 60; /* nasals, laterals, other sonorants */
+}
+
+/* Soft limit of the final retuned pitch (cents relative to the note): identity
+ * up to the knee, then a tanh approach to the corridor edge; monotone and
+ * smooth, so dips keep their shape but never leave +- corridor. */
+inline double
+corridor_cents (double y, double knee, double corridor)
+{
+  const double a = std::abs (y);
+  if (corridor <= 0 || a <= knee)
+    return y;
+  const double span = corridor - knee;
+  return std::copysign (knee + span * std::tanh ((a - knee) / span), y);
+}
+
+/* Vowel residual (pitch minus the slow vowel level, cents): vibrato passes
+ * unchanged, onset and offset glides are log compressed like consonant dips. */
+inline double
+vowel_residual_cents (double r, double knee, double limit)
+{
+  const double a = std::abs (r);
+  if (a <= knee)
+    return r;
+  return std::copysign (knee + limit * std::log1p ((a - knee) / limit), r);
 }
 
 /* log compression: small movement passes almost unchanged, large dips keep their shape */
@@ -294,13 +329,18 @@ analyze (SpectMorph::Audio& audio, const vector<float>& samples, const vector<La
   if (!pyin.analyze (samples, centers, pframes))
     return false;
 
-  /* label class per frame, and distance to the nearest boundary of a sonorant */
-  vector<double> sonorant_edges;
+  /* label class per frame, and distance to the nearest boundary of a voiced
+   * label (sonorant or voiced obstruent): voicing often starts a little before
+   * the labelled /v/ or /z/, or ends a little after a vowel */
+  auto is_voiced_class = [] (const string& label) { return label_class (label) != LabelClass::UNVOICED; };
+  vector<double> voiced_edges;
   for (size_t k = 1; k < labels.size(); k++)
-    if (label_class (labels[k - 1].label) == LabelClass::SONORANT || label_class (labels[k].label) == LabelClass::SONORANT)
-      sonorant_edges.push_back (labels[k].start);
+    if (is_voiced_class (labels[k - 1].label) || is_voiced_class (labels[k].label))
+      voiced_edges.push_back (labels[k].start);
 
-  vector<bool> allowed (n_frames), vowel (n_frames);
+  /* allowed: frame gets retuned (label gate); trusted: pitch is reliable enough
+   * for the safety corridor, also where the label gate keeps the frame untouched */
+  vector<bool> allowed (n_frames), vowel (n_frames), trusted (n_frames);
   vector<string> frame_label (n_frames);
   for (size_t i = 0; i < n_frames; i++)
     {
@@ -312,7 +352,7 @@ analyze (SpectMorph::Audio& audio, const vector<float>& samples, const vector<La
       const LabelClass cls = label_class (label);
       frame_label[i] = label;
       double edge_dist = 1e9;
-      for (double e : sonorant_edges)
+      for (double e : voiced_edges)
         edge_dist = std::min (edge_dist, std::abs (t - e));
 
       /* Viterbi output is quantized to 10 cent bins: use the closest
@@ -347,6 +387,7 @@ analyze (SpectMorph::Audio& audio, const vector<float>& samples, const vector<La
       bool ok = f0 > 0;
       if (ok && std::abs (12 * log2 (f0 / fundamental)) > params.max_dev_st)
         ok = false;
+      trusted[i] = ok;
       if (cls == LabelClass::UNVOICED && edge_dist * 1000 > params.edge_ms)
         ok = false;
       allowed[i] = ok;
@@ -369,14 +410,16 @@ analyze (SpectMorph::Audio& audio, const vector<float>& samples, const vector<La
     out[i].weight = std::min (1.0, dist[i] / ramp_frames);
 
   /* Correction (log deviation from the nominal note):
-   *  - vowels: moving average over vowel frames, so vibrato stays
+   *  - vowels: the slow pitch level (moving average over the vowel frames
+   *    near the local median, so onset/offset glides don't drag it along) is
+   *    corrected, vibrato stays and glides are log compressed around it
    *  - voiced consonants: the pitch follows a line between the retuned
    *    surrounding vowels plus the log compressed own excursion from that
    *    line, so natural dips stay but get smaller (flatten mode: exactly
    *    on the note, with a crossfade on the vowel side) */
   vector<double> deviation (n_frames, 0);
   for (size_t i = 0; i < n_frames; i++)
-    if (allowed[i])
+    if (trusted[i])
       deviation[i] = log (out[i].f0 / fundamental);
 
   const int smooth_frames = params.smooth_ms / audio.frame_step_ms / 2;
@@ -388,13 +431,89 @@ analyze (SpectMorph::Audio& audio, const vector<float>& samples, const vector<La
         for (int j = std::max (0, int (i - flatten_frames)); j <= std::min (int (n_frames) - 1, int (i + flatten_frames)); j++)
           consonant_dist[j] = std::min (consonant_dist[j], std::abs (double (j) - double (i)));
 
+  /* robust slow vowel level (log): moving average over "core" vowel frames,
+   * i.e. frames close to the local median; glide frames are excluded */
+  vector<double> vowel_level (n_frames, 0);
+  if (!params.flatten_consonants)
+    {
+      const int median_frames = params.vowel_median_ms / audio.frame_step_ms / 2;
+      const double core = params.vowel_core_cents * M_LN2 / 1200;
+      vector<double> local_median (n_frames, 0);
+      vector<bool> core_frame (n_frames, false);
+      vector<double> window;
+      for (size_t i = 0; i < n_frames; i++)
+        {
+          if (!vowel[i])
+            continue;
+          window.clear();
+          for (int j = std::max (0, int (i) - median_frames); j <= std::min (int (n_frames) - 1, int (i) + median_frames); j++)
+            if (vowel[j])
+              window.push_back (deviation[j]);
+          std::nth_element (window.begin(), window.begin() + window.size() / 2, window.end());
+          local_median[i] = window[window.size() / 2];
+          core_frame[i] = std::abs (deviation[i] - local_median[i]) < core;
+        }
+      for (size_t i = 0; i < n_frames; i++)
+        {
+          if (!vowel[i])
+            continue;
+          double sum = 0;
+          int count = 0;
+          for (int j = int (i) - smooth_frames; j <= int (i) + smooth_frames; j++)
+            if (j >= 0 && j < int (n_frames) && vowel[j] && core_frame[j])
+              {
+                sum += deviation[j];
+                count++;
+              }
+          vowel_level[i] = count ? sum / count : local_median[i];
+        }
+      /* The level a vowel is retuned against is the one it settles on: an onset
+       * that holds a lower pitch for a moment before gliding up would otherwise
+       * first be taken as the level (output on the note) and then become a dip
+       * (output goes down and up again). So hold the level over the first and
+       * last vowel_hold_ms of each vowel run; short runs use their middle. */
+      const int hold = params.vowel_hold_ms / audio.frame_step_ms;
+      size_t a = 0;
+      while (a < n_frames)
+        {
+          if (!vowel[a])
+            {
+              a++;
+              continue;
+            }
+          size_t b = a;
+          while (b + 1 < n_frames && vowel[b + 1])
+            b++;
+          if (int (b - a) > 2 * hold)
+            {
+              for (size_t i = a; i < a + hold; i++)
+                vowel_level[i] = vowel_level[a + hold];
+              for (size_t i = b - hold + 1; i <= b; i++)
+                vowel_level[i] = vowel_level[b - hold];
+            }
+          else
+            {
+              const double mid = vowel_level[(a + b) / 2];
+              for (size_t i = a; i <= b; i++)
+                vowel_level[i] = mid;
+            }
+          a = b + 1;
+        }
+    }
+
   vector<double> correction (n_frames, 0);
   for (size_t i = 0; i < n_frames; i++)
     {
       if (!allowed[i])
         continue;
       correction[i] = deviation[i];
-      if (vowel[i])
+      if (vowel[i] && !params.flatten_consonants)
+        {
+          const double r_cents = 1200 / M_LN2 * (deviation[i] - vowel_level[i]);
+          const double target = vowel_residual_cents (r_cents, params.vowel_knee_cents, params.vowel_limit_cents) * M_LN2 / 1200;
+          correction[i] = deviation[i] - target;
+        }
+      else if (vowel[i])
         {
           double sum = 0;
           int count = 0;
@@ -411,8 +530,11 @@ analyze (SpectMorph::Audio& audio, const vector<float>& samples, const vector<La
 
   if (!params.flatten_consonants)
     {
-      /* retuned vowel pitch (log, relative to the note) as baseline anchors */
-      auto vowel_out = [&] (size_t j) { return deviation[j] - params.amount * out[j].weight * correction[j]; };
+      /* settled retuned vowel pitch (log, relative to the note) as baseline anchors:
+       * the smoothed vowel deviation minus its correction, so 0 (the note) for
+       * amount = 1; not the frame pitch itself, which may still be in an onset
+       * glide or anywhere in the vibrato cycle */
+      auto vowel_out = [&] (size_t j) { return (1 - params.amount * out[j].weight) * vowel_level[j]; };
       const int search = params.baseline_search_ms / audio.frame_step_ms;
       const double sigma = std::max (1e-3, params.consonant_sigma_ms / audio.frame_step_ms);
       const int radius = std::ceil (3 * sigma);
@@ -437,18 +559,25 @@ analyze (SpectMorph::Audio& audio, const vector<float>& samples, const vector<La
           vector<double> target (b - a + 1);
           for (size_t k = a; k <= b; k++)
             {
-              double base = 0;
-              if (left >= 0 && right >= 0)
-                {
-                  const double x = double (int (k) - left) / (right - left);
-                  base = vowel_out (left) * (1 - x) + vowel_out (right) * x;
-                }
-              else if (left >= 0)
-                base = vowel_out (left);
-              else if (right >= 0)
-                base = vowel_out (right);
+              /* the excursion is measured against the line through the sung vowel
+               * levels (a consonant sung at the same pitch as a flat vowel is no
+               * dip), and placed onto the line through the retuned vowel levels */
+              auto line = [&] (auto level) {
+                if (left >= 0 && right >= 0)
+                  {
+                    const double x = double (int (k) - left) / (right - left);
+                    return level (left) * (1 - x) + level (right) * x;
+                  }
+                if (left >= 0)
+                  return level (left);
+                if (right >= 0)
+                  return level (right);
+                return 0.0;
+              };
+              const double sung_base = line ([&] (size_t j) { return vowel_level[j]; });
+              const double base = line (vowel_out);
               out[k].baseline = fundamental * exp (base);
-              const double e_cents = 1200 / M_LN2 * (deviation[k] - base);
+              const double e_cents = 1200 / M_LN2 * (deviation[k] - sung_base);
               const double c_cents = compress_cents (e_cents, excursion_limit_cents (frame_label[k]));
               target[k - a] = base + c_cents * M_LN2 / 1200;
             }
@@ -468,15 +597,37 @@ analyze (SpectMorph::Audio& audio, const vector<float>& samples, const vector<La
           i = b + 1;
         }
     }
+  /* Safety corridor for every trusted frame, also those the label gate keeps
+   * untouched (weight 0): it is a pointwise function of the (continuous)
+   * weighted pitch, so it adds no jumps. Only next to frames above max_dev_st
+   * (suspected octave errors, kept as they are) the corridor ramps in. */
+  vector<int> cdist (n_frames, 0);
+  auto barrier = [&] (size_t j) { return !trusted[j] && out[j].f0 > 0; };
+  d = ramp_frames;
   for (size_t i = 0; i < n_frames; i++)
-    if (allowed[i])
-      out[i].factor = exp (-params.amount * out[i].weight * correction[i]);
+    cdist[i] = d = barrier (i) ? 0 : d + 1;
+  d = ramp_frames;
+  for (size_t i = n_frames; i-- > 0;)
+    {
+      d = barrier (i) ? 0 : d + 1;
+      cdist[i] = std::min (cdist[i], d);
+    }
+  const double knee = params.corridor_knee_cents * M_LN2 / 1200;
+  const double corridor = params.corridor_cents * M_LN2 / 1200;
+  for (size_t i = 0; i < n_frames; i++)
+    if (trusted[i])
+      {
+        const double y = deviation[i] - params.amount * out[i].weight * correction[i]; // retuned pitch (log, rel. note)
+        const double strength = std::min (1.0, cdist[i] / ramp_frames);
+        const double y_safe = y + strength * (corridor_cents (y, knee, corridor) - y);
+        out[i].factor = exp (y_safe - deviation[i]);
+      }
 
-  /* store the sung pitch and its envelope for retuned frames */
+  /* store the sung pitch and its envelope for frames with a retune factor */
   EnvelopeEstimator env_est (samples, audio);
   for (size_t i = 0; i < n_frames; i++)
     {
-      if (!allowed[i])
+      if (!trusted[i])
         continue;
       auto& block = audio.contents[i];
       block.env = env_est.envelope (starts[i], out[i].f0);
