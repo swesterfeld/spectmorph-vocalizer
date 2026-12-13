@@ -54,10 +54,15 @@ in `src/retunealgos.hh`. Registered so far:
 - `modern`: the optimizer with `strength` 50 and `response_ms` 400, for
   microtonal music: vowels within about 1–3 c of the note, most of the
   natural wobble kept (Sven 3.8 → 2.9 c, Claudia 5.7 → 4.3 c).
-  It still removes onset scoops almost completely.
+  It removes onset scoops almost completely (4% kept); in listening tests
+  that sounds OK in this mode (Sven 645 /E/ after the /g/), so no onset
+  window is needed.
 
-The heuristic (`src/retune.hh`) predates the bench and is not registered. It
-stays the default of `mkplan`; the table in section 4 lists its numbers.
+`mkplan` uses `optimizer` by default (mode "normal");
+`RETUNE_ALGORITHM=<name>` selects another registered algorithm, for
+instance `modern`. The old heuristic in `src/retune.hh` was removed after
+both modes were judged good with a whole voice (it is in the git history up
+to commit 97a7422); the tables in section 4 keep its numbers for reference.
 
 Do not change the front end, the segmentation or `retune-eval.py` as part
 of an algorithm. If one of them is wrong, report it separately.
@@ -246,7 +251,7 @@ values of the three implementations are given for orientation.
 
 **Sven (891 items)**
 
-| # | metric (in `retune-eval.py`) | requirement | target | heuristic (`retune.hh`) | optimizer (`~/src/spectmorph-vocalizer`) | model (`pitchmodel.hh`) |
+| # | metric (in `retune-eval.py`) | requirement | target | heuristic (removed) | optimizer (`~/src/spectmorph-vocalizer`) | model (`pitchmodel.hh`) |
 |---|---|---|---|---|---|---|
 | M1 | pitched frames outside ±300 c | R14 | 0 | 0 | 762 | 0 |
 | M2 | steps > 60 c/frame added by retuning | R15, R4, R8 | 0 (≤ 5) | 38 | 257 | 0 |
@@ -264,7 +269,7 @@ values of the three implementations are given for orientation.
 
 **Claudia (items 001–450)**
 
-| # | metric (in `retune-eval.py`) | requirement | target | heuristic (`retune.hh`) | optimizer (`~/src/spectmorph-vocalizer`) | model (`pitchmodel.hh`) |
+| # | metric (in `retune-eval.py`) | requirement | target | heuristic (removed) | optimizer (`~/src/spectmorph-vocalizer`) | model (`pitchmodel.hh`) |
 |---|---|---|---|---|---|---|
 | M1 | pitched frames outside ±300 c | R14 | 0 | 0 | 54 | 0 |
 | M2 | steps > 60 c/frame added by retuning | R15, R4, R8 | 0 (≤ 5) | 4 | 5 | 0 |
@@ -321,6 +326,8 @@ Sven 645 and Claudia 017.
   100 ms; Claudia 214 /a/ at 0.65 s after a sharp start: sung 0 c, output
   −11 c for about 80 ms). Both sounded OK. Steady in-tune vowels are only
   moved by a few cents. R5 is not a problem at this size.
+- **Listening test, whole voice (Dec 2026):** `optimizer` (mode "normal")
+  and `modern` were heard with a whole voice; both results are good.
 - **Listening test, mode "modern" (Dec 2026):** `modern` (see section 1)
   sounds OK; its parameters may need adjusting once a whole voice can be
   heard. A variant with `response_ms` 60 that also removed the natural

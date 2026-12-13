@@ -77,36 +77,27 @@ write_retune (Audio& audio, const WavData& wav_data, const std::string& flac, co
       fprintf (stderr, "mkplan: mix freq mismatch between flac and encoded audio\n");
       return false;
     }
+  /* default: optimizer (mode "normal"); RETUNE_ALGORITHM selects another
+   * algorithm from retunealgos.hh, for instance "modern" */
+  const char *algo_name = getenv ("RETUNE_ALGORITHM");
+  if (!algo_name)
+    algo_name = "optimizer";
+  const RetuneBench::Algorithm *algorithm = RetuneBench::find_algorithm (algo_name);
+  if (!algorithm)
+    {
+      fprintf (stderr, "mkplan: unknown RETUNE_ALGORITHM '%s'\n", algo_name);
+      return false;
+    }
+  RetuneBench::Params params;
+  RetuneBench::PitchTrack track;
   vector<Retune::Frame> frames;
-  if (const char *algo_name = getenv ("RETUNE_ALGORITHM")) // see retunealgos.hh
+  if (!RetuneBench::front_end (audio, wav_data.samples(), labels, params.voicing, track) ||
+      !RetuneBench::to_frames (track, *algorithm, params, frames))
     {
-      const RetuneBench::Algorithm *algorithm = RetuneBench::find_algorithm (algo_name);
-      if (!algorithm)
-        {
-          fprintf (stderr, "mkplan: unknown RETUNE_ALGORITHM '%s'\n", algo_name);
-          return false;
-        }
-      RetuneBench::Params params;
-      RetuneBench::PitchTrack track;
-      if (!RetuneBench::front_end (audio, wav_data.samples(), labels, params.voicing, track) ||
-          !RetuneBench::to_frames (track, *algorithm, params, frames))
-        {
-          fprintf (stderr, "mkplan: pitch analysis failed\n");
-          return false;
-        }
-      RetuneBench::store_envelopes (audio, wav_data.samples(), frames);
+      fprintf (stderr, "mkplan: pitch analysis failed\n");
+      return false;
     }
-  else
-    {
-      Retune::Params params;
-      if (getenv ("RETUNE_FLATTEN")) // A/B: consonants exactly on the note
-        params.flatten_consonants = true;
-      if (!Retune::analyze (audio, wav_data.samples(), labels, params, frames))
-        {
-          fprintf (stderr, "mkplan: pitch analysis failed\n");
-          return false;
-        }
-    }
+  RetuneBench::store_envelopes (audio, wav_data.samples(), frames);
   if (!Retune::save (retune_file, frames, audio.fundamental_freq))
     {
       fprintf (stderr, "mkplan: can't write %s\n", retune_file.c_str());
