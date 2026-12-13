@@ -33,6 +33,12 @@ algorithms()
 
     /* candidates */
     { "optimizer", [] (const Segment& seg) { return RetuneOptimizer::retune (seg); } },
+    { "modern", [] (const Segment& seg) {      // exact note level for microtonal music, natural wobble mostly kept
+        RetuneOptimizer::Params p;
+        p.strength = 50;
+        p.response_ms = 400;
+        return RetuneOptimizer::retune (seg, p);
+      } },
     { "model", [] (const Segment& seg) {       // pitchmodel.hh: trend filter + robust offset + soft limits
         vector<double> w (seg.vowel.begin(), seg.vowel.end());
         auto res = PitchModel::retune (seg.pitch, w, seg.step_ms, PitchModel::Params());

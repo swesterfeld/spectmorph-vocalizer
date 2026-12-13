@@ -50,6 +50,11 @@ in `src/retunealgos.hh`. Registered so far:
 - `none`: sung pitch unchanged (reference).
 - `flatten`: every frame exactly on the note (reference, sounds dead).
 - `model`: `src/pitchmodel.hh`.
+- `optimizer`: `src/retuneoptimizer.hh` with its defaults (mode "normal").
+- `modern`: the optimizer with `strength` 50 and `response_ms` 400, for
+  microtonal music: vowels within about 1–3 c of the note, most of the
+  natural wobble kept (Sven 3.8 → 2.9 c, Claudia 5.7 → 4.3 c).
+  It still removes onset scoops almost completely.
 
 The heuristic (`src/retune.hh`) predates the bench and is not registered. It
 stays the default of `mkplan`; the table in section 4 lists its numbers.
@@ -172,9 +177,11 @@ compressed glide. It must not turn into up-down-up, a jump or an overshoot.
 - **Claudia 343, end of the phrase at 5166 ms:** the singer falls off the
   note. One version produced +123 c, then −124 c (a 228 c step).
 
-**R9 Vibrato and wobble are reduced, not kept.** The singers were asked
-not to sing vibrato, so less of it is better (sung RMS: Sven 3.8 c, Claudia
-5.7 c).
+**R9 The natural wobble is kept, not removed.** The singers sang without
+vibrato; what remains is a small natural wobble (sung RMS: Sven 3.8 c,
+Claudia 5.7 c). Removing it sounds artificial and dead (listening test,
+section 5), also in the exact mode "modern". It must not be amplified.
+Artificial vibrato ("vib", "molto vib") is added in synthesis, not here.
 
 ### C. Voiced consonants
 
@@ -245,14 +252,14 @@ values of the three implementations are given for orientation.
 | M2 | steps > 60 c/frame added by retuning | R15, R4, R8 | 0 (≤ 5) | 38 | 257 | 0 |
 | M3 | correction of in-tune vowels (mid offset ≤ 10 c), median / p90 | R5 | ≤ 1 / ≤ 3 c | 5.0 / 9.2 | 4.5 / 8.5 | 0.5 / 1.7 |
 | M4 | off vowels (≥ 30 c): offset left afterwards, median | R6 | clearly > 0 and < 30 c (not fully mapped; T is the knob) | 1 | 4 | 21 |
-| M5 | vibrato RMS in vowel middles (sung 3.8) | R9 | lower than sung, ideally ≤ 60% | 3.5 | 3.4 | 2.2 |
+| M5 | vibrato RMS in vowel middles (sung 3.8) | R9 | close to sung, not above it | 3.5 | 3.4 | 2.2 |
 | M6 | overshoot after a low vowel onset (< −150 c), median / p90 | R8 | ≤ 10 / ≤ 25 c | 8 / 21 | 11 / 24 | −8 / 39 |
 | M7 | first/last 30 ms of vowels, abs. pitch p90 / p99 | R8 | report; trades against glide naturalness | 124 / 159 | 62 / 158 | 157 / 211 |
 | M8 | obstruent dip shape: correlation output vs sung, p10 | R11 | ≥ 0.85 | 0.90 | −0.54 | 0.91 |
 | M9 | obstruent dips more than half pinned at > 270 c | R11 | ≤ 1% | 0.0% | 0.0% | 0.0% |
 | M10 | obstruent dip peak after retuning, median / p90 (sung 469 / 759) | R11 | dips kept but inside the corridor | 199 / 237 | 114 / 152 | 224 / 253 |
 | M11 | sonorant range kept, median (sung ~150) | R10 | clearly > 0, not flattened | 78 | 83 | 124 |
-| M12 | turning points (25 c hysteresis), change vs sung | R9, R11 | fewer than sung | −52% | −29% | −43% |
+| M12 | turning points (25 c hysteresis), change vs sung | R11 | fewer than sung | −52% | −29% | −43% |
 | M13 | retuned frames in unvoiced labels > 50 ms from a boundary (pYIN calls 0.32% of them voiced) | R1 | ≈ 0 | 0.27% | 0.00% | 0.32% |
 
 **Claudia (items 001–450)**
@@ -263,14 +270,14 @@ values of the three implementations are given for orientation.
 | M2 | steps > 60 c/frame added by retuning | R15, R4, R8 | 0 (≤ 5) | 4 | 5 | 0 |
 | M3 | correction of in-tune vowels (mid offset ≤ 10 c), median / p90 | R5 | ≤ 1 / ≤ 3 c | 4.8 / 9.1 | 4.1 / 8.3 | 0.5 / 1.5 |
 | M4 | off vowels (≥ 30 c): offset left afterwards, median | R6 | clearly > 0 and < 30 c (not fully mapped; T is the knob) | 1 | 4 | 20 |
-| M5 | vibrato RMS in vowel middles (sung 5.7) | R9 | lower than sung, ideally ≤ 60% | 3.7 | 5.0 | 3.2 |
+| M5 | vibrato RMS in vowel middles (sung 5.7) | R9 | close to sung, not above it | 3.7 | 5.0 | 3.2 |
 | M6 | overshoot after a low vowel onset (< −150 c), median / p90 | R8 | ≤ 10 / ≤ 25 c | 8 / 29 | 14 / 26 | 5 / 50 |
 | M7 | first/last 30 ms of vowels, abs. pitch p90 / p99 | R8 | report; trades against glide naturalness | 82 / 150 | 38 / 100 | 83 / 203 |
 | M8 | obstruent dip shape: correlation output vs sung, p10 | R11 | ≥ 0.85 | 0.54 | 0.77 | 0.87 |
 | M9 | obstruent dips more than half pinned at > 270 c | R11 | ≤ 1% | 0.9% | 0.0% | 1.2% |
 | M10 | obstruent dip peak after retuning, median / p90 (sung 91 / 1075) | R11 | dips kept but inside the corridor | 64 / 246 | 73 / 136 | 82 / 249 |
 | M11 | sonorant range kept, median (sung ~110) | R10 | clearly > 0, not flattened | 63 | 99 | 84 |
-| M12 | turning points (25 c hysteresis), change vs sung | R9, R11 | fewer than sung | −39% | −13% | −48% |
+| M12 | turning points (25 c hysteresis), change vs sung | R11 | fewer than sung | −39% | −13% | −48% |
 | M13 | retuned frames in unvoiced labels > 50 ms from a boundary (pYIN calls 4.12% of them voiced) | R1 | ≈ 0 | 0.07% | 0.00% | **3.88%** |
 
 Numbers are not enough; R8, R10 and R11 are ultimately listening criteria.
@@ -306,9 +313,25 @@ Sven 645 and Claudia 017.
   up-down movements, and was judged better. Switching the onset pull off
   completely is not the answer: it adds an up-down movement to 193 Sven
   onsets. Open weak spots of the optimizer: R5 (in-tune vowels are moved
-  by a median of 3–4 c), R9 (vibrato is not reduced), and notes pushed
-  sharp just before a fall-off (Sven 224 /6/ at 4.04 s: sung +14 c,
-  output +56 c).
+  by a median of 3–4 c, see below).
+- **Listening test, R5 (Dec 2026):** the optimizer's correction is
+  smoothed over about 200 ms, so after an off section it carries into the
+  following in-tune part and passes the note on the other side (Sven 547
+  /a/ at 2.46 s after a slow scoop: sung −2 c, output +24 c for about
+  100 ms; Claudia 214 /a/ at 0.65 s after a sharp start: sung 0 c, output
+  −11 c for about 80 ms). Both sounded OK. Steady in-tune vowels are only
+  moved by a few cents. R5 is not a problem at this size.
+- **Listening test, mode "modern" (Dec 2026):** `modern` (see section 1)
+  sounds OK; its parameters may need adjusting once a whole voice can be
+  heard. A variant with `response_ms` 60 that also removed the natural
+  wobble (Sven 0.9 c, Claudia 0.8 c left) sounded artificial and dead and
+  was dropped. So the natural wobble stays in every mode (R9).
+- **Listening test, notes pushed sharp before a fall-off (Dec 2026):** the
+  optimizer raises the last frames of a phrase-final vowel before the
+  singer falls off the note (Sven 224 /6/ at 4.04 s: sung +14 c, output
+  +56 c; Claudia 394 `n=` at 4.3 s: sung peak +79 c, output +122 c). The
+  worst cases are 40–55 c for 55–135 ms, and both examples sounded OK.
+  Not a problem at this size.
 
 ## 6. Open questions for the user
 
