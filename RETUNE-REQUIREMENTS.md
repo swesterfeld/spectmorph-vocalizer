@@ -23,7 +23,7 @@ examples from the data, and how to measure it over all items.
   like vowels and `l= n= m=`.
 - Treat `~/src/spectmorph-vocalizer` as read only. Work in your own checkout.
   The current prototypes are in `~/src/claude/spectmorph-vocalizer`, branch
-  `retune` (`src/pyin.hh`, `src/retune.hh`, `src/pitchmodel.hh`).
+  `retune` (`src/pyin.hh`, `src/retune.hh`, `src/retuneoptimizer.hh`).
 - Labels `!` mark material outside the item (start and end padding); it is
   not part of the evaluation.
 - Never run `update-voice.sh`: it syncs to a server.
@@ -55,7 +55,6 @@ To add an algorithm, put it in its own header and register it under a name
 in `src/retunealgos.hh`. Registered so far:
 - `none`: sung pitch unchanged (reference).
 - `flatten`: every frame exactly on the note (reference, sounds dead).
-- `model`: `src/pitchmodel.hh`.
 - `optimizer`: `src/retuneoptimizer.hh` with its defaults (mode "normal").
 - `modern`: the optimizer with `strength` 50 and `response_ms` 400, for
   microtonal music: vowels within about 1–3 c of the note, most of the
@@ -77,8 +76,8 @@ of an algorithm. If one of them is wrong, report it separately.
 
 ```bash
 ./retune-bench.sh pitch            # once: front end for all items, a few minutes
-./retune-bench.sh run model        # retune all items and print M1–M13, seconds
-./retune-bench.sh render model     # listening set as wavs, plus "none" for A/B
+./retune-bench.sh run optimizer    # retune all items and print M1–M13, seconds
+./retune-bench.sh render optimizer # listening set as wavs, plus "none" for A/B
 ```
 
 - Results go to `$BENCH`, default `~/src/claude/retune-bench`: `pitch/`
@@ -169,11 +168,10 @@ does not sound dead. (Decided by the user.)
 - Claudia 335 /6/ at 2.17 s: +142 c. Check first whether this is really
   sung or a tracking error.
 
-Counterexample: the heuristic and the optimizer leave a median of
-1–4 c of a ≥ 30 c error, which is close to fully mapped. The model's
-tolerance band (T ≈ 20 c, the result stays below ±T) is the intended
-direction. How large the remaining offset should be is a listening
-question; T is the parameter for it.
+Counterexample: the heuristic and the optimizer with `strength` 9 left a
+median of 1–4 c of a ≥ 30 c error, which is close to fully mapped.
+Settled by listening (section 5): the optimizer with `strength` 2 leaves a
+median of 13 c of such an error.
 
 **R7 The level is estimated from the settled vowel, not from its glides.**
 A vowel that starts low and glides up must not drag the level down, and the
@@ -261,7 +259,7 @@ values of the three implementations are given for orientation.
 
 **Sven (891 items)**
 
-| # | metric (in `retune-eval.py`) | requirement | target | heuristic (removed) | optimizer (`~/src/spectmorph-vocalizer`) | model (`pitchmodel.hh`) |
+| # | metric (in `retune-eval.py`) | requirement | target | heuristic (removed) | optimizer (`~/src/spectmorph-vocalizer`) | model (`pitchmodel.hh`, removed) |
 |---|---|---|---|---|---|---|
 | M1 | pitched frames outside ±300 c | R14 | 0 | 0 | 762 | 0 |
 | M2 | steps > 60 c/frame added by retuning | R15, R4, R8 | 0 (≤ 5) | 38 | 257 | 0 |
@@ -279,7 +277,7 @@ values of the three implementations are given for orientation.
 
 **Claudia (items 001–450)**
 
-| # | metric (in `retune-eval.py`) | requirement | target | heuristic (removed) | optimizer (`~/src/spectmorph-vocalizer`) | model (`pitchmodel.hh`) |
+| # | metric (in `retune-eval.py`) | requirement | target | heuristic (removed) | optimizer (`~/src/spectmorph-vocalizer`) | model (`pitchmodel.hh`, removed) |
 |---|---|---|---|---|---|---|
 | M1 | pitched frames outside ±300 c | R14 | 0 | 0 | 54 | 0 |
 | M2 | steps > 60 c/frame added by retuning | R15, R4, R8 | 0 (≤ 5) | 4 | 5 | 0 |
@@ -312,7 +310,8 @@ Sven 645 and Claudia 017.
   factor per frame.
 - Monotone, saturating maps with a knee are preferred over hard clamps and
   linear scaling: small deviations stay, large ones are limited smoothly.
-- The current best candidate is the model in `src/pitchmodel.hh`: an ℓ1
+- An earlier candidate was the model in `src/pitchmodel.hh` (removed after
+  the optimizer was chosen; in the git history up to commit 3ccbeb6): an ℓ1
   trend filter for the shape, a robust smooth offset from the vowels, then
   y = h(O) + g(L − O + β(p − L)). Its open weak spots are M6 (onset
   overshoot tail) and M13: it retunes every voiced frame, also where pYIN
@@ -352,7 +351,8 @@ Sven 645 and Claudia 017.
 
 ## 6. Open questions for the user
 
-1. **R6:** how much offset should a bad note keep (the value of T)?
+1. **R6:** how much offset should a bad note keep? Settled: the optimizer
+   with `strength` 2 (median 13 c of a ≥ 30 c error) sounds right.
 2. **M7:** how much onset scoop or end fall is acceptable before it sounds
    loose? Keeping about a third of the onset scoop sounds better than
    keeping none (see section 5); the upper limit is still open.

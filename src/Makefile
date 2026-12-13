@@ -5,10 +5,10 @@ all: $(PROGS)
 smscript: smscript.cc retune.hh pyin.hh
 	$(CXX) -o smscript smscript.cc `pkg-config --cflags --libs spectmorph glib-2.0` -O2 -Wall -g
 
-mkplan: mkplan.cc pyin.hh retune.hh retunebench.hh retunealgos.hh pitchmodel.hh retuneoptimizer.hh
+mkplan: mkplan.cc pyin.hh retune.hh retunebench.hh retunealgos.hh retuneoptimizer.hh
 	$(CXX) -o mkplan mkplan.cc `pkg-config --cflags --libs spectmorph glib-2.0` -O2 -Wall -g
 
-retune-dump: retune-dump.cc pyin.hh retune.hh retunebench.hh retunealgos.hh pitchmodel.hh retuneoptimizer.hh
+retune-dump: retune-dump.cc pyin.hh retune.hh retunebench.hh retunealgos.hh retuneoptimizer.hh
 	$(CXX) -o retune-dump retune-dump.cc `pkg-config --cflags --libs spectmorph glib-2.0` -O2 -Wall -g -std=c++17
 
 mxmlparse: mxmlparse.cc

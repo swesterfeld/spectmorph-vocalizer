@@ -11,7 +11,6 @@
 #pragma once
 
 #include "retunebench.hh"
-#include "pitchmodel.hh"
 #include "retuneoptimizer.hh"
 
 #include <map>
@@ -38,11 +37,6 @@ algorithms()
         p.strength = 50;
         p.response_ms = 400;
         return RetuneOptimizer::retune (seg, p);
-      } },
-    { "model", [] (const Segment& seg) {       // pitchmodel.hh: trend filter + robust offset + soft limits
-        vector<double> w (seg.vowel.begin(), seg.vowel.end());
-        auto res = PitchModel::retune (seg.pitch, w, seg.step_ms, PitchModel::Params());
-        return SegmentResult { res.output, res.offset };
       } },
   };
   return algos;
