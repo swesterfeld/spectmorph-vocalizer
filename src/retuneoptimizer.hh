@@ -12,9 +12,10 @@ using Retune::is_vowel;
 
 struct Params
 {
-  double strength = 9;
+  double strength = 2;       // listening tests: 9 maps bad notes fully onto the note
   double response_ms = 200;
   double prior_ramp_ms = 25; // onset look-ahead
+  double onset_gain = 0.5;   // 0: no extra pull at vowel onsets, 1: full (sounds artificial)
 };
 
 /* Briefly favor note acquisition at vowel onsets, then restore the normal
@@ -244,9 +245,8 @@ optimize_pitch (const vector<double>& pitch, const vector<double>& weight,
 
 // The bench supplies voiced segments and labels sampled at frame centers.
 inline RetuneBench::SegmentResult
-retune (const RetuneBench::Segment& seg)
+retune (const RetuneBench::Segment& seg, const Params& params = Params())
 {
-  const Params params;
   const size_t n = seg.pitch.size();
   vector<Label> labels;
   for (size_t i = 0; i < n; i++)
@@ -256,7 +256,7 @@ retune (const RetuneBench::Segment& seg)
   vector<double> importance (n), response (n), motion (n), correction;
   for (size_t i = 0; i < n; i++)
     {
-      const double onset = onset_activity (labels, i * seg.step_ms, params);
+      const double onset = params.onset_gain * onset_activity (labels, i * seg.step_ms, params);
       response[i] = 1 - 0.9 * onset;
       if (seg.vowel[i])
         {

@@ -296,12 +296,26 @@ Sven 645 and Claudia 017.
   overshoot tail) and M13: it retunes every voiced frame, also where pYIN
   carries voicing into unvoiced labels. For Claudia that is about a third
   of the frames in the closures `.k .p .t`.
+- **Listening test, vowel onsets (Dec 2026):** snapping a vowel to the note
+  right after a consonant (Sven 645 /E/ after the /g/) sounds artificial;
+  so does a bad note mapped fully onto the note. The optimizer
+  (`src/retuneoptimizer.hh`) originally kept 5% of a scoop of 80 c or more
+  in the first 60 ms of a vowel; the model keeps 85% and overshoots up to
+  122 c. The optimizer with `onset_gain` 0.5 and `strength` 2 (now its
+  defaults, previously 1 and 9) keeps about a third, with few added
+  up-down movements, and was judged better. Switching the onset pull off
+  completely is not the answer: it adds an up-down movement to 193 Sven
+  onsets. Open weak spots of the optimizer: R5 (in-tune vowels are moved
+  by a median of 3–4 c), R9 (vibrato is not reduced), and notes pushed
+  sharp just before a fall-off (Sven 224 /6/ at 4.04 s: sung +14 c,
+  output +56 c).
 
 ## 6. Open questions for the user
 
 1. **R6:** how much offset should a bad note keep (the value of T)?
 2. **M7:** how much onset scoop or end fall is acceptable before it sounds
-   loose?
+   loose? Keeping about a third of the onset scoop sounds better than
+   keeping none (see section 5); the upper limit is still open.
 3. **Mode switching:** /z v/ (and /f S/) may later leave harmonic
    resynthesis. Does the corridor or compression then need to differ per
    class, or does one rule still fit?

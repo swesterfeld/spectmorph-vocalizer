@@ -49,6 +49,7 @@ int
 main()
 {
   Params p;
+  p.strength = 9; // the expected values below assume this, independent of the default
   assert (solve ({}, {}, p).empty());
   auto c = solve (vector<double> (200, 100), vector<double> (200, 1), p);
   for (double x : c) assert (std::abs (x + 90) < 1e-7);
