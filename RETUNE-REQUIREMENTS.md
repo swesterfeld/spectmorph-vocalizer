@@ -114,9 +114,13 @@ periodic to YIN.
 - /S/ and /x/ were voiced mid-phone at fake pitches of +3160 c and +1850 c
   when the label prior was too weak.
 
-How: labels decide via a voicing prior inside pYIN's Viterbi decode
-(unvoiced labels about 0.001). Metric: share of voiced frames in unvoiced
-labels more than 50 ms from a boundary ≈ 0.
+Labels provide a voicing prior inside pYIN's Viterbi decode (about 0.001
+for unvoiced labels). M13 is a label-based diagnostic. Its denominator is
+all frames more than 50 ms inside the evaluator's unvoiced labels. It reports
+the percentage with an absolute correction greater than 0.5 cents, alongside
+the percentage pYIN marked voiced. A flagged frame can contain real periodic
+sound, as in Claudia 099's quiet closure tail or Claudia 098's partly voiced
+/h/. Inspect the recording when interpreting a flag.
 
 **R2 Voiced consonants are tracked from their real onset**, including low
 onsets that rise into a vowel.
@@ -265,7 +269,7 @@ values of the three implementations are given for orientation.
 | M10 | obstruent dip peak after retuning, median / p90 (sung 469 / 759) | R11 | dips kept but inside the corridor | 199 / 237 | 114 / 152 | 224 / 253 |
 | M11 | sonorant range kept, median (sung ~150) | R10 | clearly > 0, not flattened | 78 | 83 | 124 |
 | M12 | turning points (25 c hysteresis), change vs sung | R11 | fewer than sung | −52% | −29% | −43% |
-| M13 | retuned frames in unvoiced labels > 50 ms from a boundary (pYIN calls 0.32% of them voiced) | R1 | ≈ 0 | 0.27% | 0.00% | 0.32% |
+| M13 | retuned frames in unvoiced labels > 50 ms from a boundary (pYIN calls 0.32% of them voiced) | R1 | diagnostic | 0.27% | 0.31% | 0.32% |
 
 **Claudia (items 001–450)**
 
@@ -283,7 +287,7 @@ values of the three implementations are given for orientation.
 | M10 | obstruent dip peak after retuning, median / p90 (sung 91 / 1075) | R11 | dips kept but inside the corridor | 64 / 246 | 73 / 136 | 82 / 249 |
 | M11 | sonorant range kept, median (sung ~110) | R10 | clearly > 0, not flattened | 63 | 99 | 84 |
 | M12 | turning points (25 c hysteresis), change vs sung | R11 | fewer than sung | −39% | −13% | −48% |
-| M13 | retuned frames in unvoiced labels > 50 ms from a boundary (pYIN calls 4.12% of them voiced) | R1 | ≈ 0 | 0.07% | 0.00% | **3.88%** |
+| M13 | retuned frames in unvoiced labels > 50 ms from a boundary (pYIN calls 4.12% of them voiced) | R1 | diagnostic | 0.07% | 3.23% | **3.88%** |
 
 Numbers are not enough; R8, R10 and R11 are ultimately listening criteria.
 

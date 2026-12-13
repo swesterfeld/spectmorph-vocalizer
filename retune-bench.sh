@@ -42,6 +42,17 @@ build()
   make -s -C "$TOP/src" mkplan retune-dump smscript
 }
 
+validate_algorithm()
+{
+  local names name
+  names=$("$TOP/src/retune-dump" list) || return 1
+  while IFS= read -r name; do
+    [[ "$1" == "$name" ]] && return 0
+  done <<< "$names"
+  echo "unknown retune algorithm: $1" >&2
+  return 1
+}
+
 case "$1" in
   pitch)
     build
@@ -54,18 +65,30 @@ case "$1" in
   run)
     [ -n "$2" ] || { echo "usage: $0 run <algorithm>"; exit 1; }
     build
+    algo=$2
+    validate_algorithm "$algo"
+    mkdir -p "$BENCH/out"
+    stage=$(mktemp -d "$BENCH/out/.$algo.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
     for singer in sven claudia; do
       [ -d "$BENCH/pitch/$singer" ] || { echo "no front end cache, run: $0 pitch"; exit 1; }
-      out="$BENCH/out/$2/$singer"
-      rm -rf "$out"
-      "$TOP/src/retune-dump" retune "$2" "$BENCH/pitch/$singer" "$out"
-      echo "===== $singer: $2"
-      VOICE="$VOICE" python3 "$TOP/retune-eval.py" $singer "$out"
+      "$TOP/src/retune-dump" retune "$algo" "$BENCH/pitch/$singer" "$stage/$singer"
+      echo "===== $singer: $algo"
+      VOICE="$VOICE" python3 "$TOP/retune-eval.py" "$singer" "$stage/$singer"
     done
+    # Publish both singers together. On a rerun the old results move to the
+    # temporary name and are removed by the exit trap after the atomic swap.
+    dest="$BENCH/out/$algo"
+    if [[ -d "$dest" ]]; then
+      mv -T --exchange --no-copy -- "$stage" "$dest"
+    else
+      mv -T -- "$stage" "$dest"
+    fi
     ;;
   render)
     [ -n "$2" ] || { echo "usage: $0 render <algorithm>"; exit 1; }
     build
+    validate_algorithm "$2"
     for algo in "$2" none; do
       dir="$BENCH/listen/$algo"
       mkdir -p "$dir"
