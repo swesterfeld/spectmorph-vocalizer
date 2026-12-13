@@ -199,5 +199,30 @@ main()
   p.strength = 9;
   assert (!optimize_pitch ({100}, {1}, 0, p, result));
   assert (!optimize_pitch ({100}, {}, 5, p, result));
+
+  // Label classification: item labels (plain SAMPA) and insertion labels
+  // (held phone "X_X" / "X-X" and/or a dynamic "-pp" .. "-ff").
+  using Retune::LabelClass;
+  using Retune::label_class;
+  using Retune::parse_label;
+  assert (parse_label ("l_l-mf").phone == "l" && parse_label ("l_l-mf").held);
+  assert (parse_label ("6-6-pp").phone == "6" && parse_label ("6-6-pp").held);
+  assert (parse_label ("e_e").phone == "e" && parse_label ("e_e").held);
+  assert (parse_label ("p-pp").phone == "p" && !parse_label ("p-pp").held);
+  assert (parse_label ("a_I").phone == "a_I" && !parse_label ("a_I").held);
+  assert (parse_label ("p_}").phone == "p_}" && !parse_label ("p_}").held);
+  assert (parse_label ("_").phone == "_" && !parse_label ("_").held);
+  for (const char *l : { "a", "a_I", "E_6", "l=", "n=", "N=", "aE", "a_a-mf", "E-E-p", "6-6-pp", "e_e",
+                         "l_l-mf", "m_m-pp", "n_n-f", "N_N-mf", "r_r-mf", "v_v-ff", "z_z-p", "Z_Z-mf" })
+    assert (is_vowel (l));
+  for (const char *l : { "l", "m", "n", "N", "j", "r", "z", ".b", "b-f", "k-mf", "s_s-mf", "S_S-mf", "f_f-mf",
+                         "x_x-mf", "C_C-mf", "h_h-mf", "_", "!", "p_}" })
+    assert (!is_vowel (l));
+  for (const char *l : { "s_s-mf", "S_S-mf", "f_f-mf", "x_x-mf", "C_C-mf", "h_h-mf", "k-pp", "p-ff", "t-mf", "p-p", "p_}", "!" })
+    assert (label_class (l) == LabelClass::UNVOICED);
+  for (const char *l : { "b-f", "d-mf", "g-pp", "z_z-mf", "v_v-p", "Z_Z-mf", "r_r-mf", ".b", "r" })
+    assert (label_class (l) == LabelClass::VOICED_OBSTRUENT);
+  for (const char *l : { "l_l-mf", "m_m-f", "n_n-pp", "N_N-mf", "l", "j", "a_a-mf" })
+    assert (label_class (l) == LabelClass::SONORANT);
   puts ("retune optimizer checks passed");
 }

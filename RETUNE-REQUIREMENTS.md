@@ -14,7 +14,13 @@ examples from the data, and how to measure it over all items.
 | Claudia | `~/src/spectmorph-vocalizer/voice/claudia-test/claudia_items_69_<nnn>_split.*` | 69 (A4, 440 Hz) | 001–450 only (no labels above 450 yet) |
 
 - `.txt` holds SAMPA labels: `start end label` in seconds.
-- Ignore `sven_insertions_*` and the other insertion files completely.
+- The bench and the metrics use the items only. The insertion files
+  (`sven_insertions_{40,50,55}_*`) use two more label forms, which
+  `Retune::parse_label` reduces to a phone: a held phone with a dynamic
+  (`l_l-mf`, `a_a-p`, `s_s-mf`, also `6-6-pp`, `e_e`) and a plosive
+  release with a dynamic (`b-f`, `k-pp`). The class comes from the phone.
+  Held voiced phones (`l_l m_m n_n N_N r_r v_v z_z Z_Z`) count as notes,
+  like vowels and `l= n= m=`.
 - Treat `~/src/spectmorph-vocalizer` as read only. Work in your own checkout.
   The current prototypes are in `~/src/claude/spectmorph-vocalizer`, branch
   `retune` (`src/pyin.hh`, `src/retune.hh`, `src/pitchmodel.hh`).

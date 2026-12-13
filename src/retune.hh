@@ -54,8 +54,45 @@ struct Frame
   double baseline = 0;    // Hz, vowel line under a consonant run (0 if none)
 };
 
+/* Label syntax. Items use plain SAMPA: "a", "l=", "a_I", ".b", "p_}".
+ * Insertions add a held phone and/or a dynamic marking:
+ *   "l_l-mf", "a_a-p", "e_e", "6-6-pp"   phone held as a note ("X_X" or "X-X")
+ *   "b-f", "k-pp"                        plosive release with a dynamic
+ * parse_label() returns the phone (dynamic removed) and whether it is held. */
+struct PhoneLabel
+{
+  string phone;
+  bool   held = false;
+};
+
+inline PhoneLabel
+parse_label (const string& label)
+{
+  PhoneLabel result;
+  string s = label;
+  const size_t dash = s.rfind ('-');
+  if (dash != string::npos && dash > 0)
+    {
+      const string dyn = s.substr (dash + 1);
+      if (dyn == "pp" || dyn == "p" || dyn == "mp" || dyn == "mf" || dyn == "f" || dyn == "ff")
+        s.resize (dash);
+    }
+  for (char sep : { '_', '-' })
+    {
+      const size_t pos = s.find (sep);
+      if (pos != string::npos && pos > 0 && s.substr (0, pos) == s.substr (pos + 1))
+        {
+          result.phone = s.substr (0, pos);
+          result.held = true;
+          return result;
+        }
+    }
+  result.phone = s;
+  return result;
+}
+
 inline LabelClass
-label_class (const string& label)
+phone_class (const string& phone)
 {
   static const char *unvoiced[] = {
     "_", "!", "?", ".?", ".p", ".t", ".k", "p", "t", "k", "p_}", "t_}", "k_}",
@@ -65,24 +102,35 @@ label_class (const string& label)
     ".b", ".d", ".g", "b", "d", "g", "z", "v", "Z", "r"
   };
   for (auto l : unvoiced)
-    if (label == l)
+    if (phone == l)
       return LabelClass::UNVOICED;
   for (auto l : voiced_obstruent)
-    if (label == l)
+    if (phone == l)
       return LabelClass::VOICED_OBSTRUENT;
   return LabelClass::SONORANT; // vowels, diphthongs, nasals, laterals, syllabic consonants, j
 }
 
-/* syllable nuclei: vowels, diphthongs and syllabic consonants (SAMPA, l= n= m=);
+inline LabelClass
+label_class (const string& label)
+{
+  return phone_class (parse_label (label).phone);
+}
+
+/* syllable nuclei: vowels, diphthongs and syllabic consonants (SAMPA, l= n= m=),
+ * plus voiced phones held as a note in insertions (l_l, m_m, z_z, ...);
  * they define the sung note level */
 inline bool
 is_vowel (const string& label)
 {
-  if (label.empty())
+  const PhoneLabel p = parse_label (label);
+  const string& phone = p.phone;
+  if (phone.empty())
     return false;
-  if (label.size() >= 2 && label.back() == '=')
+  if (phone.size() >= 2 && phone.back() == '=')
     return true;
-  return string ("aeiouEIOUYy29@6").find (label[0]) != string::npos;
+  if (string ("aeiouEIOUYy29@6").find (phone[0]) != string::npos)
+    return true;
+  return p.held && phone_class (phone) != LabelClass::UNVOICED;
 }
 
 struct Label

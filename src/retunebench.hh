@@ -184,7 +184,7 @@ struct Segment
   double start_ms = 0;          // time of the first frame
   vector<double> pitch;         // sung pitch, cents relative to the note
   vector<string> label;         // SAMPA label per frame (labels may be 10-30 ms off)
-  vector<bool>   vowel;         // Retune::is_vowel (label): vowels, diphthongs, syllabic consonants
+  vector<bool>   vowel;         // Retune::is_vowel (label): vowels, diphthongs, syllabic consonants, held voiced phones
 };
 
 struct SegmentResult
