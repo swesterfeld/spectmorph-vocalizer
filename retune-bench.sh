@@ -100,7 +100,7 @@ case "$1" in
         work="$dir/work"
         mkdir -p "$work"
         cp "$src/$base.flac" "$src/$base.txt" "$work/"
-        RETUNE_ALGORITHM=$algo "$TOP/src/mkplan" "$TOP/template.smplan" "$work/$base.flac" "$work/$base.sm" "$work/$base.volume" $(item_note $singer) > /dev/null
+        RETUNE_ALGORITHM=$algo "$TOP/src/mkplan" "$TOP/template.smplan" "$work/$base.flac" "$work/$base.sm" "$work/$base.volume" $(item_note $singer) 0 > /dev/null
         (cd "$TOP" && python3 sm-to-wav.py "$work/$base.sm" $(item_note $singer) "$dir/${singer}_${item}.wav" > /dev/null)
         cp "$work/$base.retune" "$dir/${singer}_${item}.retune"
         echo "$dir/${singer}_${item}.wav"

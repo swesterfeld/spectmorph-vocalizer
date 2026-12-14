@@ -55,6 +55,7 @@ class ScriptBlockSource : public LiveDecoderSource
   double time_ms = 0;
   string label;
   FILE *frames_file {};
+  const FormantCorrection::Mode formant_mode;
 
   Node *
   find_node (const string& name) const
@@ -67,16 +68,18 @@ class ScriptBlockSource : public LiveDecoderSource
   void
   initialize_source (Source& source)
   {
-    source.correction.set_mode (FormantCorrection::MODE_HARMONIC_RESYNTHESIS);
+    source.correction.set_mode (formant_mode);
     source.correction.set_max_partials (1000);
     source.correction.set_fuzzy_resynth (20);
     source.correction.retrigger();
     source.time_ms = time_ms;
   }
 public:
-  ScriptBlockSource (float mix_freq, RTMemoryArea& rt_memory_area, FILE *frames_file) :
+  ScriptBlockSource (float mix_freq, RTMemoryArea& rt_memory_area, FILE *frames_file,
+                     FormantCorrection::Mode formant_mode = FormantCorrection::MODE_HARMONIC_RESYNTHESIS) :
     rt_memory_area (rt_memory_area),
-    frames_file (frames_file)
+    frames_file (frames_file),
+    formant_mode (formant_mode)
   {
     my_audio.frame_size_ms = 40;
     my_audio.frame_step_ms = 10;
@@ -160,13 +163,24 @@ public:
     if (!it->second->source)
       die ("seek cannot replace morph node: " + name);
     auto& source = *it->second->source;
-    // Retune without moving the envelope: harmonic resynthesis plays partial i at
-    // i * env_f0 with magnitude env (i * ratio), so scaling both by the retune factor
-    // keeps the envelope in place and interpolates it only once.
-    source.correction.set_ratio (ratio * retune);
     source.volume = volume_factor;
     source.block = in_block;
-    source.block.env_f0 *= retune;
+    if (formant_mode == FormantCorrection::MODE_REPITCH)
+      {
+        // The decoder applies the target note. Apply the per-frame retune
+        // factor here, since repitch mode passes the original partials through.
+        if (retune != 1)
+          for (auto& freq : source.block.freqs)
+            freq = sm_freq2ifreq (std::clamp (sm_ifreq2freq (freq) * retune,
+                                            double (sm_ifreq2freq (0)), double (sm_ifreq2freq (65535))));
+      }
+    else
+      {
+        // Harmonic resynthesis plays partial i at i * env_f0 with magnitude
+        // env (i * ratio). Scaling both keeps the envelope in place.
+        source.correction.set_ratio (ratio * retune);
+        source.block.env_f0 *= retune;
+      }
     // Zero gain is handled explicitly in rt_audio_block (no log of zero).
     if (volume_factor > 0)
       {
@@ -278,9 +292,10 @@ main (int argc, char **argv)
 {
   Main main (&argc, &argv);
 
-  if (argc != 4)
+  const bool no_formant_correction = argc == 5 && string (argv[4]) == "--no-formant-correction";
+  if (argc != 4 && !no_formant_correction)
     {
-      fprintf (stderr, "usage: smscript <script> <out_wav> <frames>\n");
+      fprintf (stderr, "usage: smscript <script> <out_wav> <frames> [--no-formant-correction]\n");
       return 1;
     }
 
@@ -315,7 +330,9 @@ main (int argc, char **argv)
   hsh_gain_smoother.reset (mix_freq, 0.001);
 
   RTMemoryArea rt_memory_area;
-  ScriptBlockSource source (mix_freq, rt_memory_area, frames_file);
+  ScriptBlockSource source (mix_freq, rt_memory_area, frames_file,
+                            no_formant_correction ? FormantCorrection::MODE_REPITCH
+                                                  : FormantCorrection::MODE_HARMONIC_RESYNTHESIS);
   LiveDecoder live_decoder (&source, mix_freq);
 
   double freq = 440; // will be overwritten from script

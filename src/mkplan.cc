@@ -1,5 +1,6 @@
 // Licensed GNU LGPL v2.1 or later: http://www.gnu.org/licenses/lgpl-2.1.html
 
+#include <cmath>
 #include <cstdio>
 
 #include <sys/resource.h>
@@ -110,9 +111,22 @@ int
 main (int argc, char **argv)
 {
   Main main (&argc, &argv);
-  if (argc != 6)
+  if (argc != 7)
     {
-      fprintf (stderr, "usage: mkplan <template> <flac> <plan> <volumes> <note>\n");
+      fprintf (stderr, "usage: mkplan <template> <flac> <plan> <volumes> <root-note> <lowest-interval>\n"
+                       "  lowest-interval is a semitone offset from the root (0 for the root, -10 for ten below)\n");
+      return 1;
+    }
+  int root_note;
+  if (!sm_try_atoi (argv[5], root_note) || root_note < 0 || root_note > 127)
+    {
+      fprintf (stderr, "mkplan: root-note must be an integer MIDI note between 0 and 127\n");
+      return 1;
+    }
+  int lowest_interval;
+  if (!sm_try_atoi (argv[6], lowest_interval) || lowest_interval > 0 || lowest_interval < -root_note)
+    {
+      fprintf (stderr, "mkplan: lowest-interval must be an integer between %d and 0 semitones\n", -root_note);
       return 1;
     }
   Project project;
@@ -134,7 +148,7 @@ main (int argc, char **argv)
 
   Instrument instrument;
   auto sample = instrument.add_sample (wav_data, argv[2]);
-  sample->set_midi_note (atof (argv[5]));
+  sample->set_midi_note (root_note);
 
   auto tune = instrument.auto_tune();
   // Retuning is done by pYIN + labels below (Retune), stored as separate factors.
@@ -144,8 +158,10 @@ main (int argc, char **argv)
   auto enc_cfg = instrument.encoder_config();
   enc_cfg.enabled = true;
 
-  Instrument::EncoderEntry frame_size_entry {"min-frame-size", "10" };
-  enc_cfg.entries.push_back (frame_size_entry);
+  const double window_note = root_note + lowest_interval;
+  const double window_freq = 440 * std::exp2 ((window_note - 69) / 12);
+  const double min_window_ms = std::max (10.0, 4000 / window_freq);
+  enc_cfg.entries.push_back ({"min-frame-size", string_printf ("%f", min_window_ms)});
 
   instrument.set_encoder_config (enc_cfg);
 

@@ -141,5 +141,23 @@ main (int argc, char **argv)
   RTAudioBlock mixed (&memory);
   source.rt_audio_block (0, mixed);
   assert (mixed.freqs.size() > 0);
+
+  memory.free_all();
+  ScriptBlockSource repitch (48000, memory, frames, FormantCorrection::MODE_REPITCH);
+  repitch.retrigger (0, 440, 127);
+  repitch.set_audio_block ("retuned", blocks[0], 1.5, 1, 2);
+  repitch.set_output ("retuned");
+  RTAudioBlock actual_retuned (&memory), expected_retuned (&memory);
+  repitch.rt_audio_block (0, actual_retuned);
+  expected_retuned.assign (blocks[0]);
+  expected_retuned.freqs[0] = sm_freq2ifreq (2);
+  expected_retuned.freqs[1] = sm_freq2ifreq (4);
+  assert_equal (actual_retuned, expected_retuned);
+
+  repitch.set_audio_block ("retuned", blocks[0], 1.5, 1);
+  RTAudioBlock actual_unretuned (&memory), expected_unretuned (&memory);
+  repitch.rt_audio_block (0, actual_unretuned);
+  expected_unretuned.assign (blocks[0]);
+  assert_equal (actual_unretuned, expected_unretuned);
   fclose (frames);
 }

@@ -167,6 +167,11 @@ def main() -> None:
         help="duration multiplier; 2.0 is twice as long (default: 1.0)",
     )
     parser.add_argument(
+        "--no-formant-correction",
+        action="store_true",
+        help="transpose the original partials without formant correction",
+    )
+    parser.add_argument(
         "--volume",
         type=Path,
         help="mkplan .volume sidecar (default: input name with .volume suffix)",
@@ -232,11 +237,10 @@ def main() -> None:
                 child_env["LD_LIBRARY_PATH"] = str(installed_lib)
                 if old_library_path:
                     child_env["LD_LIBRARY_PATH"] += os.pathsep + old_library_path
-            subprocess.run(
-                [smscript, str(script_file), str(untrimmed_wav), str(frames_file)],
-                check=True,
-                env=child_env,
-            )
+            command = [smscript, str(script_file), str(untrimmed_wav), str(frames_file)]
+            if args.no_formant_correction:
+                command.append("--no-formant-correction")
+            subprocess.run(command, check=True, env=child_env)
             remove_warmup(untrimmed_wav, output_file)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"error: {error}\n")

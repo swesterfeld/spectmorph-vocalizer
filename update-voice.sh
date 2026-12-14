@@ -31,7 +31,7 @@ fi
 make -Csrc
 
 echo "mkplan..."
-src/mkplan template.smplan "voice/$VOICE/$SEGMENT.flac" "voice/$VOICE/$SEGMENT.sm" "voice/$VOICE/$SEGMENT.volume" "$VOICE_MIDI_NOTE"
+src/mkplan template.smplan "voice/$VOICE/$SEGMENT.flac" "voice/$VOICE/$SEGMENT.sm" "voice/$VOICE/$SEGMENT.volume" "$VOICE_MIDI_NOTE" 0
 
 ASUM=$(sha1sum "voice/$VOICE/$SEGMENT.sm" | awk '{print $1}')
 VSUM=$(sha1sum "voice/$VOICE/$SEGMENT.volume" | awk '{print $1}')
