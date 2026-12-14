@@ -19,10 +19,11 @@ High Priority H
  - insertions could randomize loop start position
  - replace ku+vowel & kU+vowel -> kv+vowel
  - deal with large silence between recordings
- - test tuning for input material
  - trill (r) handling (naive stretching or compression sounds unnatural)
  - update Encoder to skip digital silence to keep memory usage and disk usage small
  - upbeat fails in stoi (mxmlparse)
+ - support selecting modern / optimizer tuning manually
+ - voice upload / download needs to be adapted to 1200+ files
 
 improved handling for plosives
  - merge tata.py rules into phomorphdi.py
@@ -31,7 +32,6 @@ improved handling for plosives
 possible improvements for quality:
 - use harmonic resynthesis only for voiced consonants and vowels
 - enable noise synthesis for voiceless fricatives only
-H insertions should morph between adjacent available recordings
 
 test cases:
  - extra test case for extremely short notes
@@ -42,15 +42,10 @@ test cases:
  - humanize timing
  - humanize vibrato
  - generate stereo output instead of mono output
+ - humanized misintonation (randomize note avg to [+/- 6ct])
 
 - how do we "install" the vocalizer on a user machine (language, static
   linking, ...)?
-
-musicxml interpretation
- - crescendo
- - dynamics
- - accent
- - ritardando & tempo changes
 
 recording:
  X recording script (can be generated/validated using diphone-checker.py)
@@ -110,3 +105,11 @@ Done:
  - sfz can be: - sf - fz - sffz - rfz - fp - sfzp
  - run alignment on complete recordings
  - silence between recordings should be digital silence
+ - test tuning for input material
+ - insertions should morph between adjacent available recordings
+
+musicxml interpretation
+ - crescendo
+ - dynamics
+ - accent
+ - ritardando & tempo changes
