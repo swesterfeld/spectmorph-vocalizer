@@ -62,7 +62,7 @@ replace_extension (const std::string& filename, const std::string& ext)
 }
 
 static bool
-write_retune (Audio& audio, const WavData& wav_data, const std::string& flac, const std::string& plan)
+write_retune (Audio& audio, const WavData& wav_data, const std::string& flac, const std::string& plan, double window_freq)
 {
   std::string label_file = replace_extension (flac, ".txt");
   std::string retune_file = replace_extension (plan, ".retune");
@@ -98,6 +98,15 @@ write_retune (Audio& audio, const WavData& wav_data, const std::string& flac, co
       fprintf (stderr, "mkplan: pitch analysis failed\n");
       return false;
     }
+  const RetuneBench::PitchFrame *lowest = nullptr;
+  for (const auto& frame : track.frames)
+    if (frame.label != "_" && frame.label != "!" &&
+        frame.f0 > 0 && frame.f0 < window_freq && (!lowest || frame.f0 < lowest->f0))
+      lowest = &frame;
+  if (lowest)
+    fprintf (stderr, "mkplan: warning: %s: pitch drops to %.2f Hz at %.1f ms (%.2f semitones below the %.2f Hz bound)\n",
+             flac.c_str(), lowest->f0, lowest->time_ms, 12 * std::log2 (window_freq / lowest->f0), window_freq);
+
   RetuneBench::store_envelopes (audio, wav_data.samples(), frames);
   if (!Retune::save (retune_file, frames, audio.fundamental_freq))
     {
@@ -203,7 +212,7 @@ main (int argc, char **argv)
                           auto str = string_printf ("%f %f", audio->frame_step_ms * i - zero_values_at_start_ms + audio->frame_size_ms / 2, relative_volume); // avoid i18n
                           fprintf (vol_file, "%s\n", str.c_str());
                         }
-                      if (!write_retune (*audio, wav_data, argv[2], argv[3]))
+                      if (!write_retune (*audio, wav_data, argv[2], argv[3], window_freq))
                         return 1;
                       audio->save (argv[3]);
                     }
@@ -215,5 +224,5 @@ main (int argc, char **argv)
   fclose (vol_file);
 
   //project.save (argv[3]);
-  print_memory_usage ("mkplan memory final");
+  //print_memory_usage ("mkplan memory final");
 }
