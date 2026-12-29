@@ -1,0 +1,6 @@
+# Audio und alles, was sich neu erzeugen lässt
+env-convert
+smscript-oversample
+*.wav
+*.flac
+*.png

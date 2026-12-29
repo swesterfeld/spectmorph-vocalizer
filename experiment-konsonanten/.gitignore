@@ -1,0 +1,8 @@
+# Audio und alles, was sich neu erzeugen lässt
+smscript-vokoid
+smscript-vokoid.cc
+*.wav
+*.flac
+*.npy
+*.script
+*.png

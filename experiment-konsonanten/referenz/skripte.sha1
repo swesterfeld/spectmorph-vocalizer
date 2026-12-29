@@ -1,0 +1,16 @@
+# sha1 der smscript-Eingaben ohne die load-Zeilen:  grep -v ^load DATEI | sha1sum
+1a3ea8f531de69b0ab4e0a924956550a5a8ba10b  za/v4-2.script
+8c52f17784f1f3090626f5f040f192cdc74d5907  zi/v4-2.script
+355c4d0a30b65acbd0ebfd094e2be95bbd5d1dd9  zu/v4-2.script
+90c8016e2f5226cebf1d26c24be3c1586871386a  va/v4-2.script
+3563205f482dd1fac4a64909bd66a04400175bd4  vi/v4-2.script
+64e36b48b9c329dee18827f267ea3a8c3e29cd74  vu/v4-2.script
+1aeee581c8aefba59784946045814153b84d3bc9  na-long/v3-2.script
+01d78adcf216ec1bdc405ed6e572cbb885904fd7  ni-long/v3-2.script
+a4c75ca90b92b6b52a336d94cf56542513fd8351  nu-long/v3-2.script
+54be2fcdf2cef25c53b9a090d45af1a3859c9b6d  ma-long/v4-1.script
+56693b343fbc5c724becc867f40b326cf3b2b410  mi-long/v4-1.script
+2e5017a0bc032cdd0a2d5a0986ed1040199aca23  mu-long/v4-1.script
+da90997b485b81f00fe95aba99d80f3183f9b2c6  lalala: high-6-morph80-ansatz.script
+8ad4d242af2b77a2b518371ece84197796d706fa  lalala: high-9-glatt-dip5.script
+5ca395fd9a9ca6664976bea6286d0190c5117464  lalala: high-10-glatt-dip5-h.script
