@@ -76,6 +76,7 @@ def canonical_v (v): # FIXME m_= -> m=
 
 def cvc_split (s):
   check_lyric (s)
+  s = re.sub (r'([ptk])}', r'\1_}', s)
   Cs = []
   Cs2 = []
   while True:
