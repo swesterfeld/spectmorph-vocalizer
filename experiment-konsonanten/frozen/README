@@ -1,0 +1,10 @@
+Decided by listening (2026-12-29). Use these recordings in comparisons, do not render them again (phases and noise are random).
+.npy: 48 kHz float audio, .script: input of smscript-vokoid.
+
+n     version 3, strength 2 (run3.py):  no morph, dip 10 dB, overtone limit -10 dB, 40 ms longer
+z (s) version 4, step 2 (run4.py):      morph 0.8 (vowel edges 0.6), dip 8 dB, limit 6 dB, hiss conversion 0.5, hiss gain -2.5 dB
+v (w) version 4, step 2 (run4.py):      morph 0.8 (vowel edges 0.6), dip 12 dB, limit 6 dB, hiss conversion 0.5, hiss gain -0.5 dB
+m     NOT SOLVED, waits for new recordings of Claudia. Provisional: version 4, step 1 (run4.py), files mX-v4-1:
+      no morph, dip 11 dB, overtone limit -14 dB, 40 ms longer, labial edges 8 dB (fade 60 ms before, 70 ms after)
+      The nasal formant versions of round 5 (run5.py) sounded like [n] throughout (heard in konsonanten-v5-m-a);
+      mX-v5-A is kept for reference only. The other versions are in ../out/*.flac.
